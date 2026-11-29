@@ -4,6 +4,23 @@ export interface CategoryOption {
 }
 
 /**
+ * Normalizes long ALL-CAPS category names into readable title case while
+ * preserving short acronyms such as IT or UI and empty defaults as "Umum".
+ */
+export function formatCategoryDisplayName(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'Umum';
+  if (trimmed.length > 4 && trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed)) {
+    return trimmed
+      .toLowerCase()
+      .split(/\s+/)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+  return trimmed;
+}
+
+/**
  * Builds deduplicated, book-count-sorted category filter options.
  * Preserves the first encountered casing while matching names case-insensitively.
  */

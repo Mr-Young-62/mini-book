@@ -19,6 +19,7 @@ import type { ResolvedCode } from '../services/codeResolver';
 import { formatAddedAt } from '../lib/datetime';
 import { normalizeStockCount } from '../lib/stock';
 import { BookCard } from '../components/BookCard';
+import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import { ScannerPreviewEmptyIllustration } from '../components/LibraryIllustrations';
 
@@ -412,7 +413,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             <button
               type="button"
               onClick={handleScanAnother}
-              className="min-h-[48px] px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] text-xs font-semibold text-on-surface hover:bg-surface-container-high rounded-full"
+              className="min-h-[48px] px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] text-xs font-semibold text-on-surface hover:bg-surface-container-high rounded-full"
             >
               Pindai buku lain
             </button>
@@ -425,7 +426,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           className={`p-4 rounded-[18px] flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs surface-reveal ${
             lookupStatus.type === 'invalid_isbn' || lookupStatus.type === 'network_error'
               ? 'bg-warning-container text-on-warning-container'
-              : 'bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] text-on-surface'
+              : 'bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] text-on-surface'
           }`}
         >
           <div className="flex items-start gap-2.5">
@@ -480,7 +481,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             }}
           />
 
-          <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-4 sm:p-5">
+          <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-4 sm:p-5">
             <div className="flex items-center justify-between mb-3">
               <label htmlFor="manual-isbn-input" className="text-[15px] font-semibold text-on-surface">
                 Input <span className="acronym">ISBN</span> manual
@@ -550,29 +551,33 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
         <div ref={previewRef} className="lg:col-span-5 lg:sticky lg:top-6 self-start scroll-mt-6">
           {isProcessing && !metadata ? (
-            <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-5 sm:p-6 space-y-4">
+            <div
+              role="status"
+              aria-label="Mencari data buku"
+              className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-5 sm:p-6 space-y-4"
+            >
               <div className="flex items-center gap-2.5 text-sm font-semibold text-on-primary-container">
                 <RefreshCw className="w-4 h-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
                 <span>Mencari data buku...</span>
               </div>
-              <div className="flex gap-4 animate-pulse">
-                <div className="w-20 aspect-[136/223] rounded-[10px] bg-surface-container-high shrink-0" />
+              <div className="flex gap-4">
+                <Skeleton tone="strong" className="w-20 aspect-[136/223] rounded-[10px] shrink-0" />
                 <div className="flex-1 space-y-2.5 py-1">
-                  <div className="h-4 w-4/5 rounded bg-surface-container-high" />
-                  <div className="h-3 w-3/5 rounded bg-surface-container" />
-                  <div className="h-3 w-2/5 rounded bg-surface-container" />
+                  <Skeleton tone="strong" className="h-4 w-4/5 rounded-full" />
+                  <Skeleton className="h-3.5 w-3/5 rounded-full" />
+                  <Skeleton className="h-3 w-2/5 rounded-full" />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2.5 animate-pulse">
-                <div className="h-9 rounded-[12px] bg-surface-container" />
-                <div className="h-9 rounded-[12px] bg-surface-container" />
-                <div className="h-9 rounded-[12px] bg-surface-container" />
+              <div className="grid grid-cols-3 gap-2.5">
+                <Skeleton className="h-9 rounded-[12px]" />
+                <Skeleton className="h-9 rounded-[12px]" />
+                <Skeleton className="h-9 rounded-[12px]" />
               </div>
             </div>
           ) : metadata ? (
             <form
               onSubmit={handleSaveBook}
-              className={`bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-4 sm:p-5 space-y-3.5 transition-shadow surface-reveal ${
+              className={`bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-4 sm:p-5 space-y-3.5 transition-shadow surface-reveal ${
                 justDetected ? 'ring-2 ring-primary/35' : ''
               }`}
             >
@@ -631,13 +636,14 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     </span>
                   </button>
                   {coverError && (
-                    <p className="text-[10px] leading-tight text-error" role="alert">{coverError}</p>
+                    <p className="text-xs leading-tight text-error" role="alert">{coverError}</p>
                   )}
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <input
                     type="text"
+                    aria-label="Judul buku"
                     value={metadata.title}
                     onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
                     className="w-full font-book text-[16px] font-semibold leading-snug text-on-surface bg-transparent border-b border-outline-variant focus:border-secondary focus:outline-hidden pb-0.5"
@@ -646,6 +652,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   />
                   <input
                     type="text"
+                    aria-label="Subjudul buku (opsional)"
                     value={metadata.subtitle || ''}
                     onChange={(e) =>
                       setMetadata({ ...metadata, subtitle: e.target.value || undefined })
@@ -655,6 +662,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   />
                   <input
                     type="text"
+                    aria-label="Penulis buku (pisahkan dengan koma)"
                     value={metadata.authors.join(', ')}
                     onChange={(e) =>
                       setMetadata({
@@ -663,7 +671,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                       })
                     }
                     className="w-full text-[13px] text-on-surface-variant bg-transparent border-b border-transparent hover:border-outline-variant focus:border-secondary focus:outline-hidden"
-                    placeholder="Penulis (pisahkan dengan koma)"
+                    placeholder="Nama penulis (pisahkan koma)"
                   />
                   <div className="pt-0.5 text-[11px] font-mono text-on-surface-variant tabular-nums">
                     <span className="acronym">ISBN</span> {formatIsbn(metadata.isbn13)}
@@ -673,10 +681,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs pt-1">
                 <div>
-                  <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                  <label htmlFor="scan-publisher" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Penerbit
                   </label>
                   <input
+                    id="scan-publisher"
                     type="text"
                     value={metadata.publisher || ''}
                     onChange={(e) => setMetadata({ ...metadata, publisher: e.target.value })}
@@ -685,10 +694,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                  <label htmlFor="scan-year" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Tahun Terbit
                   </label>
                   <input
+                    id="scan-year"
                     type="number"
                     value={metadata.publicationYear || ''}
                     onChange={(e) =>
@@ -702,10 +712,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                  <label htmlFor="scan-pages" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Halaman
                   </label>
                   <input
+                    id="scan-pages"
                     type="number"
                     value={metadata.pageCount || ''}
                     onChange={(e) =>
@@ -722,10 +733,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                 <div>
-                  <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                  <label htmlFor="scan-category" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Kategori Utama
                   </label>
                   <input
+                    id="scan-category"
                     type="text"
                     value={metadata.categories[0] || ''}
                     onChange={(e) => setMetadata({ ...metadata, categories: [e.target.value] })}
@@ -734,10 +746,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                  <label htmlFor="scan-language" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Bahasa
                   </label>
                   <input
+                    id="scan-language"
                     type="text"
                     value={metadata.language || ''}
                     onChange={(e) =>
@@ -749,10 +762,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                  <label htmlFor="scan-stock" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Jumlah Eksemplar
                   </label>
                   <input
+                    id="scan-stock"
                     type="number"
                     min={1}
                     value={metadata.stockCount ?? 1}
@@ -769,10 +783,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               </div>
 
               <div className="text-xs">
-                <label className="block text-[11px] font-medium text-on-surface-variant mb-1">
+                <label htmlFor="scan-description" className="block text-xs font-medium text-on-surface-variant mb-1">
                   Sinopsis / Deskripsi
                 </label>
                 <textarea
+                  id="scan-description"
                   value={metadata.description || ''}
                   onChange={(e) =>
                     setMetadata({ ...metadata, description: e.target.value || undefined })
@@ -833,7 +848,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               </div>
             </form>
           ) : (
-            <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-6 sm:p-8 flex flex-col items-center justify-center text-center min-h-[260px] sm:min-h-[280px]">
+            <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-6 sm:p-8 flex flex-col items-center justify-center text-center min-h-[260px] sm:min-h-[280px]">
               <ScannerPreviewEmptyIllustration className="mb-4" />
               <h2 className="text-[16px] sm:text-[18px] font-semibold text-on-surface text-balance mb-1">
                 Pratinjau buku

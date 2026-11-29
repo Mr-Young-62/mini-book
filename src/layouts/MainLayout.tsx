@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   QrCode,
   Library,
@@ -10,9 +11,11 @@ import {
   CalendarClock,
   PanelLeftClose,
   PanelLeftOpen,
+  X,
 } from 'lucide-react';
 import { UserRole } from '../types/library';
 import { roleLabel } from '../lib/userRole';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface MainLayoutProps {
   currentTab: string;
@@ -36,8 +39,16 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [navCompact, setNavCompact] = useState(false);
   const [navSlideTick, setNavSlideTick] = useState(0);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const lastScrollYRef = useRef(0);
   const navCompactRef = useRef(false);
+  const signOutDialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogA11y({
+    open: confirmSignOutOpen,
+    onClose: () => setConfirmSignOutOpen(false),
+    dialogRef: signOutDialogRef,
+  });
 
   const updateNavCompact = (next: boolean) => {
     if (navCompactRef.current === next) return;
@@ -246,7 +257,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 aria-label="Keluar"
                 title={sidebarCollapsed ? 'Keluar' : undefined}
                 className="nav-item"
-                onClick={onSignOut}
+                onClick={() => setConfirmSignOutOpen(true)}
               >
                 <span className="nav-item-icon" aria-hidden="true">
                   <LogOut className="w-4 h-4" strokeWidth={1.5} />
@@ -283,14 +294,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 className={`touch-target tablet-mobile-only min-h-[46px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold ${
                   currentTab === 'reports'
                     ? 'bg-primary text-on-primary'
-                    : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] text-on-surface hover:bg-surface-container-high'
+                    : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] text-on-surface hover:bg-surface-container-high'
                 }`}
               >
                 <BarChart3 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                 <span>Laporan</span>
               </button>
             )}
-            <span className="hidden sm:inline-flex items-center rounded-full bg-white/90 shadow-[0_1px_2px_rgba(38,41,37,0.04)] px-4 py-2 text-xs font-medium text-on-surface-body">
+            <span className="hidden sm:inline-flex items-center rounded-full bg-white/90 shadow-[0_1px_2px_rgba(74,56,38,0.04)] px-4 py-2 text-xs font-medium text-on-surface-body">
               {roleLabel[userRole]}
             </span>
             {cloudMode && onSignOut && (
@@ -298,7 +309,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 type="button"
                 aria-label="Keluar"
                 className="scan-button sign-out-btn tablet-mobile-only min-w-[46px]"
-                onClick={onSignOut}
+                onClick={() => setConfirmSignOutOpen(true)}
               >
                 <LogOut className="w-[18px] h-[18px] sm:hidden" strokeWidth={1.5} aria-hidden="true" />
                 <span className="hidden sm:inline">Keluar</span>
@@ -390,6 +401,71 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           })}
         </div>
       </nav>
+
+      {confirmSignOutOpen &&
+        onSignOut &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sign-out-dialog-title"
+            onClick={() => setConfirmSignOutOpen(false)}
+            className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4 modal-backdrop-enter"
+          >
+            <div
+              ref={signOutDialogRef}
+              tabIndex={-1}
+              onClick={(event) => event.stopPropagation()}
+              className="w-full max-w-sm rounded-t-[24px] sm:rounded-[20px] bg-surface-container-lowest p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 shadow-xl modal-sheet-enter focus:outline-none"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2
+                    id="sign-out-dialog-title"
+                    className="text-base font-bold text-on-surface"
+                  >
+                    Keluar dari akun?
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
+                    Sesi akun Anda pada perangkat ini akan diakhiri.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Batal keluar"
+                  onClick={() => setConfirmSignOutOpen(false)}
+                  className="inline-flex h-10 w-10 touch-target shrink-0 items-center justify-center rounded-full bg-surface-container text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="mt-5 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <button
+                  type="button"
+                  data-dialog-initial-focus=""
+                  onClick={() => setConfirmSignOutOpen(false)}
+                  className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmSignOutOpen(false);
+                    onSignOut();
+                  }}
+                  className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-full bg-error px-5 text-xs font-semibold text-on-primary hover:bg-error-hover"
+                >
+                  <LogOut className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                  <span>Ya, keluar</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };

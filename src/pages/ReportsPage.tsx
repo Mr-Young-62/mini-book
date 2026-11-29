@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   Download,
   Printer,
 } from 'lucide-react';
@@ -13,11 +14,17 @@ import { downloadCsv } from '../lib/csv';
 import { getLoanStatus, toLocalDateString } from '../lib/loans';
 import { getActiveLoanCountByBook, getBookStockInfo, normalizeStockCount } from '../lib/stock';
 import { getCategorySwatchByIndex } from '../lib/categoryColor';
+import { formatCategoryDisplayName } from '../lib/categoryOptions';
 import { EmptyNotesAccent } from '../components/LibraryIllustrations';
+import { Skeleton } from '../components/Skeleton';
 
 interface ReportsPageProps {
   onNavigate?: (tab: string) => void;
+  onOpenBookshelfCategory?: (category: string) => void;
+  onOpenBook?: (bookId: string, openEdit?: boolean) => void;
 }
+
+const REPORT_CATEGORY_PREVIEW_LIMIT = 8;
 
 interface AttentionBook {
   book: Book;
@@ -26,11 +33,16 @@ interface AttentionBook {
   totalCopies: number;
 }
 
-export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
+export const ReportsPage: React.FC<ReportsPageProps> = ({
+  onNavigate,
+  onOpenBookshelfCategory,
+  onOpenBook,
+}) => {
   const [books, setBooks] = useState<Book[]>([]);
   const [loans, setLoans] = useState<LoanRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [showAllCategories, setShowAllCategories] = useState(false);
 
   useEffect(() => {
     void loadReportsData();
@@ -54,16 +66,40 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const categoryCounts: Record<string, number> = {};
-  books.forEach((book) => {
-    const category = book.categories[0]?.name || 'Umum';
-    categoryCounts[category] = (categoryCounts[category] || 0) + 1;
-  });
+  const { sortedCategories, maxCategoryCount } = useMemo(() => {
+    const grouped = new Map<
+      string,
+      { rawName: string; displayName: string; count: number }
+    >();
+    for (const book of books) {
+      const raw = book.categories[0]?.name?.trim() || 'Umum';
+      const key = raw.toLowerCase();
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        grouped.set(key, {
+          rawName: raw,
+          displayName: formatCategoryDisplayName(raw),
+          count: 1,
+        });
+      }
+    }
+    const sorted = Array.from(grouped.values()).sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.displayName.localeCompare(b.displayName, 'id', { sensitivity: 'base' }),
+    );
+    return {
+      sortedCategories: sorted,
+      maxCategoryCount: sorted[0]?.count ?? 1,
+    };
+  }, [books]);
 
-  const sortedCategories = Object.entries(categoryCounts).sort(
-    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-  );
   const topCategory = sortedCategories[0];
+  const visibleCategories = showAllCategories
+    ? sortedCategories
+    : sortedCategories.slice(0, REPORT_CATEGORY_PREVIEW_LIMIT);
 
   const booksWithCover = books.filter((book) => Boolean(book.cover_url?.trim())).length;
   const coverPct = books.length > 0 ? Math.round((booksWithCover / books.length) * 100) : 0;
@@ -138,11 +174,15 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
       };
     }, [books, activeLoanCountMap]);
 
+  const catalogReadyCount = Math.max(0, books.length - incompleteBooks.length);
+  const catalogReadyPct =
+    books.length > 0 ? Math.round((catalogReadyCount / books.length) * 100) : 0;
+
   const handleExportCatalogCsv = () => {
     const headers = ['Kategori', 'Jumlah Judul', 'Persentase'];
-    const rows = sortedCategories.map(([category, count]) => {
-      const pct = books.length > 0 ? Math.round((count / books.length) * 100) : 0;
-      return [category, String(count), `${pct}%`];
+    const rows = sortedCategories.map((cat) => {
+      const pct = books.length > 0 ? Math.round((cat.count / books.length) * 100) : 0;
+      return [cat.displayName, String(cat.count), `${pct}%`];
     });
     downloadCsv('meeliefont_laporan_koleksi', headers, rows);
   };
@@ -163,7 +203,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] hover:bg-surface-container-high text-on-surface text-sm font-semibold rounded-full"
+            className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] hover:bg-surface-container-high text-on-surface text-sm font-semibold rounded-full"
           >
             <Printer className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
             <span>Cetak</span>
@@ -173,58 +213,124 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
 
       {/* Asymmetric 2-part summary: Catalog health (7 cols) + Active circulation (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-7 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-4 sm:p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <span className="text-xs font-semibold text-on-surface-variant">
                 Kesehatan Katalog
               </span>
-              <div className="mt-1 flex items-baseline gap-2.5 flex-wrap">
-                <span className="font-book text-3xl sm:text-[34px] font-semibold leading-none tracking-[-0.025em] text-on-surface tabular-nums">
-                  {books.length}
-                </span>
-                <span className="text-sm font-medium text-on-surface-variant tabular-nums">
-                  judul · {totalAvailableCopies}/{totalCopies} eksemplar siap pinjam
-                </span>
-              </div>
+              {loading ? (
+                <div className="mt-1.5 flex items-baseline gap-2.5 flex-wrap" aria-hidden="true">
+                  <Skeleton tone="strong" className="h-8 sm:h-9 w-16 rounded-[10px]" />
+                  <Skeleton className="h-4 w-44 max-w-full rounded-full" />
+                </div>
+              ) : (
+                <div className="mt-1 flex items-baseline gap-2.5 flex-wrap">
+                  <span className="font-book text-3xl sm:text-[34px] font-semibold leading-none tracking-[-0.025em] text-on-surface tabular-nums">
+                    {books.length}
+                  </span>
+                  <span className="text-sm font-medium text-on-surface-variant tabular-nums">
+                    judul · {totalAvailableCopies}/{totalCopies} eksemplar siap pinjam
+                  </span>
+                </div>
+              )}
             </div>
-            {outOfStockBooks.length > 0 && (
+            {!loading && outOfStockBooks.length > 0 && (
               <span className="inline-flex items-center rounded-[10px] bg-secondary-container px-2.5 py-1 text-[11px] font-semibold text-on-secondary-container tabular-nums">
                 {outOfStockBooks.length} stok habis
               </span>
             )}
           </div>
 
+          {loading ? (
+            <div className="space-y-1.5" aria-hidden="true">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-3 w-32 rounded-full" />
+                <Skeleton className="h-3 w-24 rounded-full" />
+              </div>
+              <Skeleton className="h-2 w-full rounded-full" />
+            </div>
+          ) : books.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-on-surface-subtle">Kelengkapan katalog</span>
+                <span className="font-semibold text-on-surface-variant tabular-nums">
+                  {catalogReadyCount}/{books.length} lengkap · {catalogReadyPct}%
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Kelengkapan metadata katalog"
+                aria-valuenow={catalogReadyPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-2 w-full rounded-full bg-surface-container-high overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-300 ease-standard"
+                  style={{ width: `${catalogReadyPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-3 border-t border-outline-variant pt-3.5">
             <div className="min-w-0">
-              <span className="block text-[11px] font-medium text-on-surface-subtle">Kategori aktif</span>
-              <div className="mt-0.5 text-base sm:text-lg font-bold text-tertiary tabular-nums">
-                {sortedCategories.length}
-              </div>
-              <span className="block text-[11px] text-on-surface-subtle truncate">
-                {topCategory ? `${topCategory[0]} (${topCategory[1]})` : 'Belum ada'}
-              </span>
+              <span className="block text-xs font-medium text-on-surface-subtle">Kategori aktif</span>
+              {loading ? (
+                <div className="mt-1 space-y-1.5" aria-hidden="true">
+                  <Skeleton tone="strong" className="h-5 w-10 rounded-[8px]" />
+                  <Skeleton className="h-3 w-20 max-w-full rounded-full" />
+                </div>
+              ) : (
+                <>
+                  <div className="mt-0.5 text-base sm:text-lg font-bold text-tertiary tabular-nums">
+                    {sortedCategories.length}
+                  </div>
+                  <span className="block text-xs text-on-surface-subtle truncate">
+                    {topCategory ? `${topCategory.displayName} (${topCategory.count})` : 'Belum ada'}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="min-w-0">
-              <span className="block text-[11px] font-medium text-on-surface-subtle">Bersampul</span>
-              <div className="mt-0.5 text-base sm:text-lg font-bold text-sky tabular-nums">
-                {coverPct}%
-              </div>
-              <span className="block text-[11px] text-on-surface-subtle truncate tabular-nums">
-                {booksWithCover}/{books.length} buku
-              </span>
+              <span className="block text-xs font-medium text-on-surface-subtle">Bersampul</span>
+              {loading ? (
+                <div className="mt-1 space-y-1.5" aria-hidden="true">
+                  <Skeleton tone="strong" className="h-5 w-12 rounded-[8px]" />
+                  <Skeleton className="h-3 w-16 max-w-full rounded-full" />
+                </div>
+              ) : (
+                <>
+                  <div className="mt-0.5 text-base sm:text-lg font-bold text-sky tabular-nums">
+                    {coverPct}%
+                  </div>
+                  <span className="block text-xs text-on-surface-subtle truncate tabular-nums">
+                    {booksWithCover}/{books.length} buku
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="min-w-0">
-              <span className="block text-[11px] font-medium text-on-surface-subtle">Data lengkap</span>
-              <div className="mt-0.5 text-base sm:text-lg font-bold text-primary tabular-nums">
-                {completeMetadataCount}
-                <span className="text-xs font-normal text-on-surface-variant">/{books.length}</span>
-              </div>
-              <span className="block text-[11px] text-on-surface-subtle truncate">
-                Penulis &amp; penerbit
-              </span>
+              <span className="block text-xs font-medium text-on-surface-subtle">Data lengkap</span>
+              {loading ? (
+                <div className="mt-1 space-y-1.5" aria-hidden="true">
+                  <Skeleton tone="strong" className="h-5 w-14 rounded-[8px]" />
+                  <Skeleton className="h-3 w-20 max-w-full rounded-full" />
+                </div>
+              ) : (
+                <>
+                  <div className="mt-0.5 text-base sm:text-lg font-bold text-primary tabular-nums">
+                    {completeMetadataCount}
+                    <span className="text-xs font-normal text-on-surface-variant">/{books.length}</span>
+                  </div>
+                  <span className="block text-xs text-on-surface-subtle truncate">
+                    Penulis &amp; penerbit
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -245,7 +351,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
               >
                 Sirkulasi Berjalan
               </span>
-              {overdueCount > 0 && (
+              {!loading && overdueCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-[10px] bg-warning px-2.5 py-0.5 text-[11px] font-bold text-on-primary tabular-nums">
                   <AlertTriangle className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                   <span>{overdueCount} terlambat</span>
@@ -253,33 +359,46 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
               )}
             </div>
 
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span
-                className={`font-book text-3xl sm:text-[34px] font-semibold leading-none tracking-[-0.025em] tabular-nums ${
-                  overdueCount > 0 ? 'text-on-warning-container' : 'text-on-surface'
-                }`}
-              >
-                {activeLoans.length}
-              </span>
-              <span className="text-sm font-medium text-on-surface-variant">
-                pinjaman aktif
-              </span>
-            </div>
+            {loading ? (
+              <div className="mt-2 space-y-2.5" aria-hidden="true">
+                <div className="flex items-baseline gap-2">
+                  <Skeleton tone="strong" className="h-8 sm:h-9 w-12 rounded-[10px]" />
+                  <Skeleton className="h-4 w-28 rounded-full" />
+                </div>
+                <Skeleton className="h-3.5 w-full rounded-full" />
+                <Skeleton className="h-3.5 w-3/4 rounded-full" />
+              </div>
+            ) : (
+              <>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span
+                    className={`font-book text-3xl sm:text-[34px] font-semibold leading-none tracking-[-0.025em] tabular-nums ${
+                      overdueCount > 0 ? 'text-on-warning-container' : 'text-on-surface'
+                    }`}
+                  >
+                    {activeLoans.length}
+                  </span>
+                  <span className="text-sm font-medium text-on-surface-variant">
+                    pinjaman aktif
+                  </span>
+                </div>
 
-            <p className="mt-2 text-xs leading-[1.5] text-on-surface-body">
-              {overdueCount > 0
-                ? `${overdueCount} pinjaman melewati batas pengembalian dan perlu ditindaklanjuti.`
-                : activeLoans.length > 0
-                ? 'Semua pinjaman aktif masih dalam batas waktu pengembalian.'
-                : 'Semua koleksi saat ini berada di tempatnya.'}
-            </p>
+                <p className="mt-2 text-xs leading-[1.5] text-on-surface-body">
+                  {overdueCount > 0
+                    ? `${overdueCount} pinjaman melewati batas pengembalian dan perlu ditindaklanjuti.`
+                    : activeLoans.length > 0
+                    ? 'Semua pinjaman aktif masih dalam batas waktu pengembalian.'
+                    : 'Semua koleksi saat ini berada di tempatnya.'}
+                </p>
+              </>
+            )}
           </div>
 
           {onNavigate && (
             <button
               type="button"
               onClick={() => onNavigate('loans')}
-              className="touch-target-y inline-flex min-h-[44px] w-fit items-center gap-1.5 rounded-full bg-surface-container-lowest px-4 py-2 text-xs font-semibold text-on-surface shadow-[0_1px_2px_rgba(38,41,37,0.06)] hover:bg-surface-container-high"
+              className="touch-target-y inline-flex min-h-[44px] w-fit items-center gap-1.5 rounded-full bg-surface-container-lowest px-4 py-2 text-xs font-semibold text-on-surface shadow-[0_1px_2px_rgba(74,56,38,0.06)] hover:bg-surface-container-high"
             >
               <span>Kelola Pinjaman</span>
               <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
@@ -290,7 +409,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
 
       {/* Main Reports Content: Category breakdown (7 cols) + Librarian action queue (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden">
+        <div className="lg:col-span-7 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-outline-variant">
             <div>
               <h2 className="text-[16px] sm:text-[18px] font-semibold tracking-[-0.01em] text-on-surface">
@@ -304,9 +423,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
               type="button"
               onClick={handleExportCatalogCsv}
               disabled={sortedCategories.length === 0}
-              className="touch-target inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-tertiary-container px-4 text-xs font-semibold text-on-tertiary-container hover:bg-tertiary-container-hover disabled:opacity-[0.38]"
+              className="touch-target inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high disabled:opacity-[0.38] transition-colors"
             >
-              <Download className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-on-surface-variant" strokeWidth={1.5} aria-hidden="true" />
               <span>
                 Unduh <span className="acronym">CSV</span>
               </span>
@@ -315,7 +434,27 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
 
           <div>
             {loading ? (
-              <p className="text-[15px] text-on-surface-subtle px-4 py-5 sm:px-5">Memuat ringkasan laporan...</p>
+              <div
+                role="status"
+                aria-label="Memuat ringkasan kategori"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-4 sm:p-5"
+              >
+                {[1, 2, 3, 4, 5, 6].map((idx) => (
+                  <div
+                    key={`report-cat-skeleton-${idx}`}
+                    className="rounded-[14px] bg-surface-container-low border border-outline-variant/75 p-3 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <Skeleton tone="strong" className="h-2.5 w-2.5 shrink-0 rounded-full" />
+                        <Skeleton tone="strong" className="h-3.5 w-28 max-w-full rounded-full" />
+                      </div>
+                      <Skeleton className="h-3 w-16 shrink-0 rounded-full" />
+                    </div>
+                    <Skeleton className="h-1.5 w-full rounded-full" />
+                  </div>
+                ))}
+              </div>
             ) : loadError ? (
               <div role="alert" className="m-4 rounded-[12px] bg-error-container p-3.5 text-[15px] text-on-surface space-y-2">
                 <p className="font-semibold">Gagal memuat laporan: {loadError}</p>
@@ -335,34 +474,79 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-outline-variant">
-                {sortedCategories.map(([category, count], index) => {
-                  const pct = books.length > 0 ? Math.round((count / books.length) * 100) : 0;
-                  const swatch = getCategorySwatchByIndex(index);
-                  return (
-                    <div
-                      key={category}
-                      style={{ '--stagger-index': index } as React.CSSProperties}
-                      className="stagger-row px-4 py-3.5 sm:px-5 space-y-2"
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-4 sm:p-5">
+                  {visibleCategories.map((cat, index) => {
+                    const pct = books.length > 0 ? Math.round((cat.count / books.length) * 100) : 0;
+                    const barPct = Math.max(14, Math.round((cat.count / maxCategoryCount) * 100));
+                    const swatch = getCategorySwatchByIndex(index);
+                    const content = (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 min-w-0 font-semibold text-[13px] text-on-surface">
+                            <span
+                              className={`h-2.5 w-2.5 shrink-0 rounded-full ${swatch.dotBg}`}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate" title={cat.displayName}>
+                              {cat.displayName}
+                            </span>
+                          </span>
+                          <span className="text-[11.5px] font-semibold text-on-surface-variant tabular-nums shrink-0">
+                            {cat.count} judul · {pct}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full overflow-hidden bg-surface-container-high/80">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-300 ease-standard ${swatch.barBg}`}
+                            style={{ width: `${barPct}%` }}
+                          />
+                        </div>
+                      </>
+                    );
+
+                    if (onOpenBookshelfCategory) {
+                      return (
+                        <button
+                          key={cat.rawName}
+                          type="button"
+                          onClick={() => onOpenBookshelfCategory(cat.rawName)}
+                          style={{ '--stagger-index': index } as React.CSSProperties}
+                          className="stagger-row rounded-[14px] bg-surface-container-low border border-outline-variant/75 hover:bg-surface-container hover:border-secondary/50 p-3 text-left transition-colors space-y-2"
+                        >
+                          {content}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={cat.rawName}
+                        style={{ '--stagger-index': index } as React.CSSProperties}
+                        className="stagger-row rounded-[14px] bg-surface-container-low border border-outline-variant/75 p-3 space-y-2"
+                      >
+                        {content}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {sortedCategories.length > REPORT_CATEGORY_PREVIEW_LIMIT && (
+                  <div className="border-t border-outline-variant px-4 py-3 sm:px-5 flex items-center justify-between gap-2 bg-surface-container-lowest">
+                    <span className="text-xs text-on-surface-variant tabular-nums">
+                      Menampilkan {visibleCategories.length} dari {sortedCategories.length} kategori
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCategories((prev) => !prev)}
+                      className="min-h-[38px] touch-target-y rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
                     >
-                      <div className="flex items-center justify-between gap-2 text-[14px]">
-                        <span className="inline-flex items-center gap-2 font-semibold text-on-surface truncate">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${swatch.dotBg}`} aria-hidden="true" />
-                          <span className="truncate">{category}</span>
-                        </span>
-                        <span className="text-[12px] sm:text-[13px] font-medium text-on-surface-variant tabular-nums shrink-0">
-                          {count} judul · {pct}%
-                        </span>
-                      </div>
-                      <div className={`h-2 w-full rounded-full overflow-hidden ${swatch.trackBg}`}>
-                        <div
-                          className={`h-full rounded-full transition-[width] duration-300 ease-standard ${swatch.barBg}`}
-                          style={{ width: `${Math.max(4, pct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                      {showAllCategories
+                        ? 'Ringkas kategori'
+                        : `Lihat semua (${sortedCategories.length})`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -392,7 +576,21 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
           </div>
 
           {loading ? (
-            <p className="text-xs text-on-surface-subtle px-4 py-5 sm:px-5">Memeriksa kelengkapan data...</p>
+            <div
+              role="status"
+              aria-label="Memeriksa kelengkapan data"
+              className="divide-y divide-outline-variant"
+            >
+              {[1, 2, 3].map((idx) => (
+                <div key={`attention-skeleton-${idx}`} className="px-4 py-3 sm:px-5 space-y-2">
+                  <Skeleton tone="strong" className="h-3.5 w-3/4 rounded-full" />
+                  <div className="flex items-center gap-1.5">
+                    <Skeleton className="h-5 w-24 rounded-[8px]" />
+                    <Skeleton className="h-5 w-20 rounded-[8px]" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : attentionBooks.length === 0 ? (
             <div className="flex items-center gap-3.5 px-4 py-5 sm:px-5 text-[13px] leading-[1.55] text-on-surface-subtle">
               {books.length === 0 ? (
@@ -408,45 +606,75 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
             </div>
           ) : (
             <div className="divide-y divide-outline-variant">
-              {attentionBooks.slice(0, 5).map(({ book, isOutOfStock, missingTags, totalCopies: bookCopies }, index) => (
-                <div
-                  key={book.id}
-                  style={{ '--stagger-index': index } as React.CSSProperties}
-                  className="stagger-row px-4 py-3 sm:px-5 space-y-1.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="book-title text-on-surface min-w-0">
-                      {book.title}
-                    </div>
-                    {isOutOfStock && (
-                      <span className="shrink-0 rounded-[8px] bg-surface-container-highest px-2 py-0.5 text-[10.5px] font-semibold text-on-surface-variant tabular-nums">
-                        Habis · 0/{bookCopies}
-                      </span>
-                    )}
-                  </div>
-                  {missingTags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-on-surface-subtle">Belum diisi:</span>
-                      {missingTags.map((tag) => {
-                        const tagTone =
-                          tag === 'Sampul'
-                            ? 'bg-tertiary-container text-on-tertiary-container'
-                            : tag === 'Penulis'
-                            ? 'bg-sky-container text-on-sky-container'
-                            : 'bg-secondary-container text-on-secondary-container';
-                        return (
-                          <span
-                            key={tag}
-                            className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${tagTone}`}
-                          >
-                            {tag}
+              {attentionBooks.slice(0, 5).map(({ book, isOutOfStock, missingTags, totalCopies: bookCopies }, index) => {
+                const body = (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="book-title text-on-surface min-w-0">
+                        {book.title}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isOutOfStock && (
+                          <span className="rounded-[8px] bg-surface-container-highest px-2 py-0.5 text-[10.5px] font-semibold text-on-surface-variant tabular-nums">
+                            Habis · 0/{bookCopies}
                           </span>
-                        );
-                      })}
+                        )}
+                        {onOpenBook && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-on-primary-container group-hover:text-primary">
+                            <span>{missingTags.length > 0 ? 'Lengkapi' : 'Detail'}</span>
+                            <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))}
+                    {missingTags.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-on-surface-subtle">Belum diisi:</span>
+                        {missingTags.map((tag) => {
+                          const tagTone =
+                            tag === 'Sampul'
+                              ? 'bg-tertiary-container text-on-tertiary-container'
+                              : tag === 'Penulis'
+                              ? 'bg-sky-container text-on-sky-container'
+                              : 'bg-secondary-container text-on-secondary-container';
+                          return (
+                            <span
+                              key={tag}
+                              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${tagTone}`}
+                            >
+                              {tag}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+
+                if (onOpenBook) {
+                  return (
+                    <button
+                      key={book.id}
+                      type="button"
+                      onClick={() => onOpenBook(book.id, missingTags.length > 0)}
+                      style={{ '--stagger-index': index } as React.CSSProperties}
+                      className="stagger-row group w-full text-left px-4 py-3 sm:px-5 space-y-1.5 hover:bg-surface-container transition-colors"
+                    >
+                      {body}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={book.id}
+                    style={{ '--stagger-index': index } as React.CSSProperties}
+                    className="stagger-row px-4 py-3 sm:px-5 space-y-1.5"
+                  >
+                    {body}
+                  </div>
+                );
+              })}
               {attentionBooks.length > 5 && (
                 <div className="px-4 py-2.5 sm:px-5 text-xs font-medium text-on-surface-subtle tabular-nums">
                   +{attentionBooks.length - 5} buku lainnya di Rak Buku.

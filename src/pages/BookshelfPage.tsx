@@ -10,6 +10,7 @@ import {
   Trash2,
   RotateCcw,
   Archive,
+  ChevronDown,
   Pencil,
   X,
 } from 'lucide-react';
@@ -18,12 +19,16 @@ import { LoanService } from '../services/loanService';
 import { Book, LoanRecord, ScannedBookMetadata } from '../types/library';
 import { formatIsbn, isValidIsbn, normalizeToIsbn13 } from '../services/isbnValidator';
 import { formatAddedAt } from '../lib/datetime';
-import { BookStockInfo, getActiveLoanCountByBook, getBookStockInfo, normalizeStockCount } from '../lib/stock';
+import { BookStockInfo, getActiveLoanCountByBook, getActiveLoansForBook, getBookStockInfo, normalizeStockCount } from '../lib/stock';
+import { ActiveBookLoansStrip } from '../components/ActiveBookLoansStrip';
 import { BookCard } from '../components/BookCard';
+import { BookCardSkeleton, Skeleton } from '../components/Skeleton';
 import { WoodenBookshelf } from '../components/WoodenBookshelf';
 import { CategorySelect } from '../components/CategorySelect';
 import { getCategorySwatch } from '../lib/categoryColor';
 import { buildCategoryOptions } from '../lib/categoryOptions';
+import { useDialogA11y } from '../hooks/useDialogA11y';
+import { useSearchShortcut } from '../hooks/useSearchShortcut';
 import { useToast } from '../components/ToastProvider';
 import {
   EmptySearchIllustration,
@@ -43,20 +48,20 @@ const formatAuthorList = (authors?: { name: string }[]): string => {
 const renderStockBadge = (stock: BookStockInfo) => {
   if (stock.isOutOfStock) {
     return (
-      <span className="inline-flex items-center rounded-full bg-surface-container-high px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10.5px] font-semibold text-on-surface-variant tabular-nums whitespace-nowrap">
+      <span className="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-on-surface-variant tabular-nums whitespace-nowrap">
         Habis · 0/{stock.total}
       </span>
     );
   }
   if (stock.borrowed > 0) {
     return (
-      <span className="inline-flex items-center rounded-full bg-secondary-container px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10.5px] font-semibold text-on-secondary-container tabular-nums whitespace-nowrap">
+      <span className="inline-flex items-center rounded-full bg-secondary-container px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-on-secondary-container tabular-nums whitespace-nowrap">
         Sisa {stock.available}/{stock.total}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full bg-primary-container px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10.5px] font-semibold text-on-primary-container tabular-nums whitespace-nowrap">
+    <span className="inline-flex items-center rounded-full bg-primary-container px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-on-primary-container tabular-nums whitespace-nowrap">
       Tersedia {stock.available}/{stock.total}
     </span>
   );
@@ -68,7 +73,12 @@ interface EditBookFormProps {
 }
 
 const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    title?: string;
+    stockCount?: string;
+    isbn13?: string;
+  }>({});
   const [form, setForm] = useState({
     title: book.title,
     subtitle: book.subtitle ?? '',
@@ -86,7 +96,9 @@ const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
   });
 
   const setField = (key: keyof typeof form, value: string) => {
-    if (validationError) setValidationError(null);
+    if (key === 'title' || key === 'stockCount' || key === 'isbn13') {
+      setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
+    }
     setForm((previous) => ({ ...previous, [key]: value }));
   };
 
@@ -97,21 +109,28 @@ const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const isbn13 = normalizeToIsbn13(form.isbn13.trim());
-    if (!isValidIsbn(isbn13)) {
-      setValidationError('ISBN-13 tidak valid. Periksa kembali digit ISBN.');
-      return;
-    }
+    const nextErrors: { title?: string; stockCount?: string; isbn13?: string } = {};
     if (!form.title.trim()) {
-      setValidationError('Judul buku wajib diisi.');
-      return;
+      nextErrors.title = 'Judul buku wajib diisi.';
     }
     const parsedStock = parsePositiveInt(form.stockCount);
     if (!parsedStock) {
-      setValidationError('Jumlah eksemplar minimal 1.');
+      nextErrors.stockCount = 'Jumlah eksemplar minimal 1.';
+    }
+    const isbn13 = normalizeToIsbn13(form.isbn13.trim());
+    if (!isValidIsbn(isbn13)) {
+      nextErrors.isbn13 = 'ISBN-13 tidak valid. Periksa kembali digit ISBN.';
+    }
+
+    if (nextErrors.title || nextErrors.stockCount || nextErrors.isbn13) {
+      setFieldErrors(nextErrors);
+      if (nextErrors.isbn13) {
+        setShowAdvanced(true);
+      }
       return;
     }
-    setValidationError(null);
+
+    setFieldErrors({});
     onSave({
       title: form.title.trim(),
       subtitle: form.subtitle.trim() || undefined,
@@ -120,7 +139,7 @@ const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
       publicationYear: parsePositiveInt(form.publicationYear),
       language: form.language.trim() || 'en',
       pageCount: parsePositiveInt(form.pageCount),
-      stockCount: parsedStock,
+      stockCount: parsedStock!,
       isbn10: form.isbn10.trim() || undefined,
       isbn13,
       description: form.description.trim() || undefined,
@@ -135,72 +154,172 @@ const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
   const labelClass = 'block text-xs font-medium text-on-surface-variant mb-1';
 
   return (
-    <form id="edit-book-form" onSubmit={submit} className="space-y-3">
-      {validationError && (
-        <div
-          role="alert"
-          className="rounded-[10px] bg-error-container px-3.5 py-2.5 text-xs font-medium text-error"
-        >
-          {validationError}
-        </div>
-      )}
+    <form id="edit-book-form" onSubmit={submit} className="space-y-3" noValidate>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label>
-          <span className={labelClass}>Judul</span>
-          <input className={inputClass} value={form.title} onChange={(e) => setField('title', e.target.value)} />
+        <label className="sm:col-span-2">
+          <span className={labelClass}>
+            Judul <span className="text-error" aria-hidden="true">*</span>
+          </span>
+          <input
+            className={`${inputClass} ${fieldErrors.title ? 'border-error/60 focus:border-error focus:ring-error/20' : ''}`}
+            value={form.title}
+            onChange={(e) => setField('title', e.target.value)}
+            aria-invalid={Boolean(fieldErrors.title)}
+            aria-describedby={fieldErrors.title ? 'edit-book-title-error' : undefined}
+            required
+          />
+          {fieldErrors.title && (
+            <p id="edit-book-title-error" role="alert" className="mt-1 text-xs font-medium text-error">
+              {fieldErrors.title}
+            </p>
+          )}
         </label>
-        <label>
-          <span className={labelClass}>Subjudul</span>
-          <input className={inputClass} value={form.subtitle} onChange={(e) => setField('subtitle', e.target.value)} />
-        </label>
+
         <label>
           <span className={labelClass}>Penulis (pisahkan dengan koma)</span>
-          <input className={inputClass} value={form.authors} onChange={(e) => setField('authors', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}>Penerbit</span>
-          <input className={inputClass} value={form.publisher} onChange={(e) => setField('publisher', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}><span className="acronym">ISBN-10</span></span>
-          <input className={`${inputClass} font-mono`} value={form.isbn10} onChange={(e) => setField('isbn10', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}><span className="acronym">ISBN-13</span></span>
-          <input className={`${inputClass} font-mono`} value={form.isbn13} onChange={(e) => setField('isbn13', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}>Tahun Terbit</span>
-          <input className={`${inputClass} tabular-nums`} value={form.publicationYear} onChange={(e) => setField('publicationYear', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}>Jumlah Halaman</span>
-          <input className={`${inputClass} tabular-nums`} value={form.pageCount} onChange={(e) => setField('pageCount', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}>Jumlah Eksemplar</span>
-          <input type="number" min={1} className={`${inputClass} tabular-nums`} value={form.stockCount} onChange={(e) => setField('stockCount', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}>Bahasa</span>
-          <input className={inputClass} value={form.language} onChange={(e) => setField('language', e.target.value)} />
-        </label>
-        <label>
-          <span className={labelClass}>Kategori (pisahkan dengan koma)</span>
-          <input className={inputClass} value={form.categories} onChange={(e) => setField('categories', e.target.value)} />
-        </label>
-        <label className="sm:col-span-2">
-          <span className={labelClass}>URL Sampul</span>
-          <input className={inputClass} value={form.coverUrl} onChange={(e) => setField('coverUrl', e.target.value)} />
-        </label>
-        <label className="sm:col-span-2">
-          <span className={labelClass}>Deskripsi</span>
-          <textarea
-            className={`${inputClass} min-h-24 resize-y`}
-            value={form.description}
-            onChange={(e) => setField('description', e.target.value)}
+          <input
+            className={inputClass}
+            value={form.authors}
+            onChange={(e) => setField('authors', e.target.value)}
           />
         </label>
+
+        <label>
+          <span className={labelClass}>Kategori (pisahkan dengan koma)</span>
+          <input
+            className={inputClass}
+            value={form.categories}
+            onChange={(e) => setField('categories', e.target.value)}
+          />
+        </label>
+
+        <label>
+          <span className={labelClass}>
+            Jumlah Eksemplar <span className="text-error" aria-hidden="true">*</span>
+          </span>
+          <input
+            type="number"
+            min={1}
+            className={`${inputClass} tabular-nums ${fieldErrors.stockCount ? 'border-error/60 focus:border-error focus:ring-error/20' : ''}`}
+            value={form.stockCount}
+            onChange={(e) => setField('stockCount', e.target.value)}
+            aria-invalid={Boolean(fieldErrors.stockCount)}
+            aria-describedby={fieldErrors.stockCount ? 'edit-book-stock-error' : undefined}
+            required
+          />
+          {fieldErrors.stockCount && (
+            <p id="edit-book-stock-error" role="alert" className="mt-1 text-xs font-medium text-error">
+              {fieldErrors.stockCount}
+            </p>
+          )}
+        </label>
+
+        <label>
+          <span className={labelClass}>Penerbit</span>
+          <input
+            className={inputClass}
+            value={form.publisher}
+            onChange={(e) => setField('publisher', e.target.value)}
+          />
+        </label>
+      </div>
+
+      <div className="pt-1">
+        <button
+          type="button"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((prev) => !prev)}
+          className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
+        >
+          <ChevronDown
+            className={`h-4 w-4 text-on-surface-variant transition-transform duration-200 ${
+              showAdvanced ? 'rotate-180' : ''
+            }`}
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <span>Detail lanjutan (ISBN, sampul, sinopsis)</span>
+        </button>
+
+        {showAdvanced && (
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-[16px] bg-surface-container-low p-3 sm:p-4">
+            <label className="sm:col-span-2">
+              <span className={labelClass}>Subjudul</span>
+              <input
+                className={inputClass}
+                value={form.subtitle}
+                onChange={(e) => setField('subtitle', e.target.value)}
+              />
+            </label>
+            <label>
+              <span className={labelClass}><span className="acronym">ISBN-10</span></span>
+              <input
+                className={`${inputClass} font-mono`}
+                value={form.isbn10}
+                onChange={(e) => setField('isbn10', e.target.value)}
+              />
+            </label>
+            <label>
+              <span className={labelClass}>
+                <span className="acronym">ISBN-13</span>{' '}
+                <span className="text-error" aria-hidden="true">*</span>
+              </span>
+              <input
+                className={`${inputClass} font-mono ${fieldErrors.isbn13 ? 'border-error/60 focus:border-error focus:ring-error/20' : ''}`}
+                value={form.isbn13}
+                onChange={(e) => setField('isbn13', e.target.value)}
+                aria-invalid={Boolean(fieldErrors.isbn13)}
+                aria-describedby={fieldErrors.isbn13 ? 'edit-book-isbn13-error' : undefined}
+                required
+              />
+              {fieldErrors.isbn13 && (
+                <p id="edit-book-isbn13-error" role="alert" className="mt-1 text-xs font-medium text-error">
+                  {fieldErrors.isbn13}
+                </p>
+              )}
+            </label>
+            <label>
+              <span className={labelClass}>Tahun Terbit</span>
+              <input
+                className={`${inputClass} tabular-nums`}
+                value={form.publicationYear}
+                onChange={(e) => setField('publicationYear', e.target.value)}
+              />
+            </label>
+            <label>
+              <span className={labelClass}>Jumlah Halaman</span>
+              <input
+                className={`${inputClass} tabular-nums`}
+                value={form.pageCount}
+                onChange={(e) => setField('pageCount', e.target.value)}
+              />
+            </label>
+            <label>
+              <span className={labelClass}>Bahasa</span>
+              <input
+                className={inputClass}
+                value={form.language}
+                onChange={(e) => setField('language', e.target.value)}
+              />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={labelClass}>URL Sampul</span>
+              <input
+                className={inputClass}
+                value={form.coverUrl}
+                onChange={(e) => setField('coverUrl', e.target.value)}
+              />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={labelClass}>Deskripsi</span>
+              <textarea
+                className={`${inputClass} min-h-24 resize-y`}
+                value={form.description}
+                onChange={(e) => setField('description', e.target.value)}
+              />
+            </label>
+          </div>
+        )}
       </div>
     </form>
   );
@@ -209,11 +328,22 @@ const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
 interface BookshelfPageProps {
   onNavigateToScanner: () => void;
   onLendBook?: (book: Book) => void;
+  onNavigateToLoans?: () => void;
+  initialFilter?: {
+    search?: string;
+    category?: string;
+    bookId?: string;
+    openEdit?: boolean;
+  } | null;
+  onConsumeInitialFilter?: () => void;
 }
 
 export const BookshelfPage: React.FC<BookshelfPageProps> = ({
   onNavigateToScanner,
   onLendBook,
+  onNavigateToLoans,
+  initialFilter,
+  onConsumeInitialFilter,
 }) => {
   const { notify } = useToast();
   const currency = LibraryService.getSettings().library_info.currency || 'IDR';
@@ -250,29 +380,55 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingBookAction, setPendingBookAction] = useState<{
+    bookId: string;
+    openEdit?: boolean;
+  } | null>(null);
+  const detailDialogRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useSearchShortcut(searchInputRef, !activeBook);
 
   useEffect(() => {
     loadBooks();
   }, []);
 
   useEffect(() => {
-    if (!activeBook) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !savingEdit) {
-        setActiveBook(null);
-        setEditingBook(false);
-        setConfirmingArchive(false);
-        setActionError(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [activeBook, savingEdit]);
+    if (!initialFilter) return;
+    setSearchQuery(initialFilter.search ?? '');
+    setSelectedCategory(initialFilter.category ?? 'all');
+    if (initialFilter.bookId) {
+      setPendingBookAction({
+        bookId: initialFilter.bookId,
+        openEdit: initialFilter.openEdit,
+      });
+    }
+    onConsumeInitialFilter?.();
+  }, [initialFilter, onConsumeInitialFilter]);
+
+  useEffect(() => {
+    if (!pendingBookAction || loading) return;
+    const target = books.find((item) => item.id === pendingBookAction.bookId);
+    if (target) {
+      setActiveBook(target);
+      setEditingBook(Boolean(pendingBookAction.openEdit));
+      setConfirmingArchive(false);
+      setActionError(null);
+    }
+    setPendingBookAction(null);
+  }, [pendingBookAction, books, loading]);
+
+  useDialogA11y({
+    open: Boolean(activeBook),
+    onClose: () => {
+      setActiveBook(null);
+      setEditingBook(false);
+      setConfirmingArchive(false);
+      setActionError(null);
+    },
+    canClose: !savingEdit,
+    dialogRef: detailDialogRef,
+  });
 
   const loadBooks = async () => {
     setLoading(true);
@@ -421,7 +577,11 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
 
   const handleDeleteBook = async (bookId: string) => {
     setActionError(null);
-    const archivedTitle = activeBook?.title;
+    const archivedBook =
+      activeBook?.id === bookId
+        ? activeBook
+        : books.find((item) => item.id === bookId) ?? null;
+    const archivedTitle = archivedBook?.title;
     try {
       await LibraryService.deleteBook(bookId);
       setActiveBook(null);
@@ -433,6 +593,13 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
         tone: 'success',
         title: 'Buku diarsipkan',
         description: archivedTitle ? `“${archivedTitle}” dipindahkan ke arsip.` : 'Buku dipindahkan ke arsip.',
+        durationMs: 7000,
+        actionLabel: archivedBook ? 'Urungkan' : undefined,
+        onAction: archivedBook
+          ? () => {
+              void handleRestoreBook(archivedBook);
+            }
+          : undefined,
       });
     } catch (err) {
       console.error('Error archiving book:', err);
@@ -562,7 +729,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
             className={`inline-flex min-h-[48px] touch-target-y items-center gap-1.5 px-4 sm:px-5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
               showArchived
                 ? 'bg-tertiary-container text-on-tertiary-container hover:bg-tertiary-container-hover'
-                : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] hover:bg-surface-container-high text-on-surface'
+                : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] hover:bg-surface-container-high text-on-surface'
             }`}
           >
             <Archive className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -581,7 +748,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
       </div>
 
       {showArchived && (
-        <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant surface-reveal">
+        <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant surface-reveal">
           <div className="flex items-center justify-between px-4 py-3 sm:px-5">
             <div className="flex items-center gap-2">
               <Archive className="w-4 h-4 text-on-surface-variant" strokeWidth={1.5} aria-hidden="true" />
@@ -602,7 +769,24 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
             </div>
           )}
           {archivedLoading ? (
-            <div className="h-16 bg-surface-container-lowest animate-pulse" />
+            <div
+              role="status"
+              aria-label="Memuat arsip buku"
+              className="divide-y divide-outline-variant"
+            >
+              {[1, 2].map((idx) => (
+                <div
+                  key={`archive-skeleton-${idx}`}
+                  className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Skeleton tone="strong" className="h-3.5 w-3/5 max-w-[220px] rounded-full" />
+                    <Skeleton className="h-3 w-40 max-w-full rounded-full" />
+                  </div>
+                  <Skeleton className="h-9 w-24 shrink-0 rounded-full" />
+                </div>
+              ))}
+            </div>
           ) : archivedBooks.length === 0 ? (
             <p className="text-xs text-on-surface-subtle px-4 py-3.5 sm:px-5">Belum ada buku yang diarsipkan.</p>
           ) : (
@@ -633,15 +817,26 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
       )}
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-surface-container-lowest border border-outline-variant/85 shadow-[0_1px_3px_rgba(74,56,38,0.05)] focus-within:border-secondary/60 focus-within:ring-2 focus-within:ring-secondary/20 p-1.5 rounded-[22px] transition-[border-color,box-shadow]">
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-[18px] h-[18px] text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" strokeWidth={1.5} aria-hidden="true" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari judul, penulis, atau ISBN..."
-            className="w-full min-h-[46px] pl-10 pr-11 py-2.5 text-[14px] sm:text-[15px] bg-transparent rounded-full text-on-surface placeholder-on-surface-variant focus:outline-none"
+            className={`w-full min-h-[46px] pl-10 ${
+              searchQuery ? 'pr-11' : 'pr-3 lg:pr-11'
+            } py-2.5 text-[14px] sm:text-[15px] bg-transparent rounded-full text-on-surface placeholder-on-surface-variant focus:outline-none`}
           />
+          {!searchQuery && (
+            <kbd
+              aria-hidden="true"
+              className="hidden lg:inline-flex items-center justify-center h-6 min-w-[24px] px-1.5 rounded-[6px] bg-surface-container text-[11px] font-mono font-semibold text-on-surface-variant pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            >
+              /
+            </kbd>
+          )}
           {searchQuery && (
             <button
               type="button"
@@ -665,10 +860,110 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 animate-pulse">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="aspect-[136/223] bg-surface-container-high rounded-[14px]" />
-          ))}
+        <div role="status" aria-label="Memuat rak buku">
+          {viewMode === 'table' ? (
+            <>
+              <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(74,56,38,0.04)] grid grid-cols-1 sm:grid-cols-2 gap-px bg-outline-variant lg:hidden">
+                {[1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={`book-mobile-skeleton-${idx}`}
+                    className="bg-surface-container-lowest p-3.5 flex items-start gap-3.5"
+                  >
+                    <Skeleton
+                      tone="strong"
+                      className="w-11 aspect-[136/223] shrink-0 rounded-[8px]"
+                    />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <Skeleton tone="strong" className="h-3.5 w-3/4 rounded-full" />
+                        <Skeleton className="h-5 w-16 shrink-0 rounded-full" />
+                      </div>
+                      <Skeleton className="h-3 w-1/2 rounded-full" />
+                      <Skeleton className="h-3 w-2/3 rounded-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden lg:block bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden">
+                <div className="border-b border-outline-variant px-5 py-3.5 grid grid-cols-12 gap-4">
+                  <Skeleton tone="strong" className="col-span-4 h-3.5 w-28 rounded-full" />
+                  <Skeleton className="col-span-2 h-3.5 w-16 rounded-full" />
+                  <Skeleton className="col-span-2 h-3.5 w-20 rounded-full" />
+                  <Skeleton className="col-span-2 h-3.5 w-14 rounded-full" />
+                  <Skeleton className="col-span-2 h-3.5 w-20 rounded-full justify-self-end" />
+                </div>
+                <div className="divide-y divide-outline-variant">
+                  {[1, 2, 3, 4, 5, 6].map((idx) => (
+                    <div
+                      key={`book-table-skeleton-${idx}`}
+                      className="px-5 py-3.5 grid grid-cols-12 items-center gap-4"
+                    >
+                      <div className="col-span-4 flex items-center gap-3 min-w-0">
+                        <Skeleton
+                          tone="strong"
+                          className="w-9 aspect-[136/223] shrink-0 rounded-[6px]"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <Skeleton tone="strong" className="h-3.5 w-4/5 rounded-full" />
+                          <Skeleton className="h-3 w-1/2 rounded-full" />
+                        </div>
+                      </div>
+                      <div className="col-span-2">
+                        <Skeleton className="h-3 w-24 rounded-full" />
+                      </div>
+                      <div className="col-span-2">
+                        <Skeleton className="h-5 w-20 rounded-full" />
+                      </div>
+                      <div className="col-span-2">
+                        <Skeleton className="h-5 w-16 rounded-full" />
+                      </div>
+                      <div className="col-span-2 flex justify-end">
+                        <Skeleton className="h-7 w-16 rounded-full" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : viewMode === 'grid' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((idx) => (
+                <BookCardSkeleton key={`book-grid-skeleton-${idx}`} framed showFooter />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-4 py-1">
+              {[1, 2].map((bay) => (
+                <div
+                  key={`shelf-skeleton-${bay}`}
+                  className="rounded-[18px] bg-surface-container-low/90 border border-outline-variant/75 p-4 sm:p-5 space-y-3"
+                >
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 sm:gap-4 items-end">
+                    {[1, 2, 3, 4, 5].map((slot) => (
+                      <div
+                        key={`shelf-slot-${bay}-${slot}`}
+                        className={
+                          slot === 4
+                            ? 'hidden sm:block space-y-1.5'
+                            : slot === 5
+                            ? 'hidden md:block space-y-1.5'
+                            : 'space-y-1.5'
+                        }
+                      >
+                        <Skeleton
+                          tone="strong"
+                          className="aspect-[136/223] w-full rounded-[10px]"
+                        />
+                        <Skeleton className="h-3 w-4/5 rounded-full mx-auto" />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="h-3 w-full rounded-full bg-surface-container-high" />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : loadError ? (
         <div role="alert" className="rounded-[18px] bg-error-container p-5 text-sm text-on-surface">
@@ -683,7 +978,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
           </button>
         </div>
       ) : filteredBooks.length === 0 ? (
-        <div className="text-center py-12 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-6 sm:p-8 max-w-lg mx-auto">
+        <div className="text-center py-12 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-6 sm:p-8 max-w-lg mx-auto">
           {books.length === 0 ? (
             <ReadingCornerEmptyIllustration className="mb-3" />
           ) : (
@@ -739,7 +1034,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
                 type="button"
                 key={book.id}
                 onClick={() => openBookDetail(book)}
-                className="group bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-3 hover:bg-surface-container-low transition-colors flex flex-col justify-between text-left"
+                className="group bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-3 hover:bg-surface-container-low transition-colors flex flex-col justify-between text-left"
               >
                 <div className="w-full">
                   <div className="mb-2 w-full">
@@ -774,7 +1069,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
         </div>
       ) : (
         <>
-          <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(38,41,37,0.04)] grid grid-cols-1 sm:grid-cols-2 gap-px bg-outline-variant lg:hidden">
+          <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(74,56,38,0.04)] grid grid-cols-1 sm:grid-cols-2 gap-px bg-outline-variant lg:hidden">
             {filteredBooks.map((book, index) => {
               const stock = getBookStockInfo(book, activeLoanCountMap.get(book.id) ?? 0);
               const categoryName = book.categories[0]?.name || 'Umum';
@@ -826,7 +1121,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
             })}
           </div>
 
-          <div className="hidden lg:block bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden">
+          <div className="hidden lg:block bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="border-b border-outline-variant text-on-surface-variant font-semibold">
@@ -835,8 +1130,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
                     <th className="py-3.5 px-4 font-mono"><span className="acronym">ISBN-13</span></th>
                     <th className="py-3.5 px-4">Kategori</th>
                     <th className="py-3.5 px-4">Stok</th>
-                    <th className="py-3.5 px-4">Penerbit / Tahun</th>
-                    <th className="py-3.5 px-4">Ditambahkan</th>
+                    <th className="py-3.5 px-4">Penerbit & Catatan</th>
                     <th className="py-3.5 px-5 text-right">Aksi</th>
                   </tr>
                 </thead>
@@ -867,7 +1161,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
                             {formatAuthorList(book.authors)}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-on-surface-body tabular-nums whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-mono text-on-surface-variant tabular-nums whitespace-nowrap">
                           {formatIsbn(book.isbn_13)}
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
@@ -880,11 +1174,13 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           {renderStockBadge(stock)}
                         </td>
-                        <td className="py-3.5 px-4 text-on-surface-variant max-w-[220px]">
-                          {book.publisher?.name || 'Tidak tercatat'} · {book.publication_year || '-'}
-                        </td>
-                        <td className="py-3.5 px-4 text-on-surface-variant tabular-nums whitespace-nowrap">
-                          {formatAddedAt(book.created_at)}
+                        <td className="py-3.5 px-4 max-w-[240px]">
+                          <div className="text-on-surface-body truncate">
+                            {book.publisher?.name || 'Tidak tercatat'} · {book.publication_year || '-'}
+                          </div>
+                          <div className="text-[11px] text-on-surface-subtle tabular-nums">
+                            Ditambah {formatAddedAt(book.created_at)}
+                          </div>
                         </td>
                         <td className="py-3.5 px-5 text-right whitespace-nowrap">
                           <button
@@ -910,6 +1206,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
 
       {activeBook && (() => {
         const activeBookStock = getBookStockInfo(activeBook, activeLoanCountMap.get(activeBook.id) ?? 0);
+        const activeBookLoans = getActiveLoansForBook(loans, activeBook.id);
         const modal = (
         <div
           role="dialog"
@@ -919,8 +1216,10 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
           className="fixed inset-0 z-[80] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-enter"
         >
           <div
+            ref={detailDialogRef}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="bg-surface-container-lowest rounded-t-[22px] sm:rounded-[18px] shadow-xl max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden modal-sheet-enter"
+            className="bg-surface-container-lowest rounded-t-[22px] sm:rounded-[18px] shadow-xl max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden modal-sheet-enter focus:outline-none"
           >
             <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-b border-outline-variant bg-surface-container-lowest shrink-0">
               <div className="flex items-center gap-2">
@@ -1021,6 +1320,18 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
                         </span>
                       </div>
                     </div>
+
+                    <ActiveBookLoansStrip
+                      loans={activeBookLoans}
+                      onOpenLoans={
+                        onNavigateToLoans
+                          ? () => {
+                              closeBookDetail();
+                              onNavigateToLoans();
+                            }
+                          : undefined
+                      }
+                    />
 
                     {activeBook.description && (
                       <p className="pt-1 text-xs text-on-surface-body line-clamp-4 leading-relaxed">

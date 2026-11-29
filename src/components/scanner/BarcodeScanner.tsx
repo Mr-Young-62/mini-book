@@ -360,7 +360,7 @@ useEffect(() => {
   };
 
   return (
-    <div className="flex flex-col gap-3.5 rounded-[18px] bg-white shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-3.5 sm:p-5">
+    <div className="flex flex-col gap-3.5 rounded-[18px] bg-white shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-3.5 sm:p-5">
       <input
         ref={fileInputRef}
         type="file"

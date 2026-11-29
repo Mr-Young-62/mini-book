@@ -137,7 +137,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   return (
     <main className="min-h-dvh bg-surface flex items-center justify-center p-4">
-      <section className="w-full max-w-sm rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-5 sm:p-8 modal-dialog-enter">
+      <section className="w-full max-w-sm rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-5 sm:p-8 modal-dialog-enter">
         <div className="mb-6 flex flex-col items-center gap-3">
           <img src={brandLogo} alt="MeelieFont" className="h-20 w-56 object-cover object-center" />
           <div className="text-center">
@@ -157,8 +157,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             }`}
           >
             {notice || requestAccessNotice
-              ? <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.6} aria-hidden="true" />
-              : <ShieldAlert className="h-4 w-4 shrink-0 text-error" strokeWidth={1.6} aria-hidden="true" />}
+              ? <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.5} aria-hidden="true" />
+              : <ShieldAlert className="h-4 w-4 shrink-0 text-error" strokeWidth={1.5} aria-hidden="true" />}
             <span>{error || requestAccessError || requestAccessNotice || notice || message}</span>
           </div>
         )}
@@ -190,7 +190,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               onClick={onSignOut}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-surface-container px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container-highest"
             >
-              <LogOut className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" /> Keluar
+              <LogOut className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Keluar
             </button>
           </div>
         ) : (

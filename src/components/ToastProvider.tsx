@@ -145,7 +145,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <div
                 key={toast.id}
                 role={isAlert ? 'alert' : 'status'}
-                className={`${toast.exiting ? 'toast-exit' : 'toast-enter'} pointer-events-auto relative overflow-hidden rounded-[18px] bg-white shadow-[0_12px_32px_rgba(38,41,37,0.14)] p-3.5 flex items-start gap-3`}
+                className={`${toast.exiting ? 'toast-exit' : 'toast-enter'} pointer-events-auto relative overflow-hidden rounded-[18px] bg-white shadow-[0_12px_32px_rgba(74,56,38,0.14)] p-3.5 flex items-start gap-3`}
               >
                 <span
                   aria-hidden="true"

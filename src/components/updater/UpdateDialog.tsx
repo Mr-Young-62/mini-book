@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, X } from 'lucide-react';
 import type { DownloadState } from '../../hooks/useAppUpdater';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { openDownloadUrl, type UpdateManifest } from '../../services/updateService';
 
@@ -41,26 +42,16 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   onDismiss,
 }) => {
   const [browserError, setBrowserError] = React.useState<string | null>(null);
+  const dialogPanelRef = useRef<HTMLDivElement>(null);
   const downloading = download.phase === 'downloading';
   const percent = download.total > 0 ? Math.min(100, Math.round((download.received / download.total) * 100)) : 0;
 
-  useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, []);
-
-  React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !forced && !downloading) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [forced, downloading, onClose]);
+  useDialogA11y({
+    open: true,
+    onClose,
+    canClose: !forced && !downloading,
+    dialogRef: dialogPanelRef,
+  });
 
   const handleBrowserDownload = async () => {
     setBrowserError(null);
@@ -78,7 +69,11 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
       aria-label="Pembaruan tersedia"
       className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 modal-backdrop-enter"
     >
-      <div className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-[22px] sm:rounded-[18px] bg-surface-container-lowest shadow-xl overflow-hidden modal-sheet-enter">
+      <div
+        ref={dialogPanelRef}
+        tabIndex={-1}
+        className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-[22px] sm:rounded-[18px] bg-surface-container-lowest shadow-xl overflow-hidden modal-sheet-enter focus:outline-none"
+      >
         <div className="flex items-center justify-between border-b border-outline-variant bg-surface-container-lowest px-5 py-3.5 shrink-0">
           <h2 className="text-sm font-bold text-on-surface text-balance">Pembaruan tersedia</h2>
           <button

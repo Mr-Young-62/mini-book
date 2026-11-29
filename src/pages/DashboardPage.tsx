@@ -15,6 +15,9 @@ import {
   LayoutGrid,
   CalendarClock,
   AlertTriangle,
+  Archive,
+  Pencil,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import { LibraryService } from '../services/libraryService';
@@ -22,9 +25,15 @@ import { LoanService } from '../services/loanService';
 import { ActivityLog, Book, LoanRecord, UserRole } from '../types/library';
 import { formatIsbn } from '../services/isbnValidator';
 import { getLoanDuration, getLoanStatus, loanStatusLabel, toLocalDateString } from '../lib/loans';
-import { getActiveLoanCountByBook, getBookStockInfo } from '../lib/stock';
+import { getActiveLoanCountByBook, getActiveLoansForBook, getBookStockInfo } from '../lib/stock';
 import { BookCard } from '../components/BookCard';
+import { ActiveBookLoansStrip } from '../components/ActiveBookLoansStrip';
+import { BookCardSkeleton, Skeleton } from '../components/Skeleton';
 import { getCategorySwatchByIndex } from '../lib/categoryColor';
+import { formatCategoryDisplayName } from '../lib/categoryOptions';
+import { formatActivityDescription } from '../lib/activityLog';
+import { useDialogA11y } from '../hooks/useDialogA11y';
+import { useSearchShortcut } from '../hooks/useSearchShortcut';
 import {
   EmptyNotesAccent,
   EmptySearchIllustration,
@@ -35,6 +44,7 @@ import {
 interface DashboardPageProps {
   userRole: UserRole;
   onNavigate: (tab: string) => void;
+  onOpenBookshelf?: (filter?: { search?: string; category?: string }) => void;
   onLendBook?: (book: Book) => void;
 }
 
@@ -52,17 +62,59 @@ const getActivityBadgeStyle = (action: string): string => {
     case 'BOOK_ADDED':
     case 'BOOK_RESTORED':
     case 'LOAN_RETURNED':
-      return 'bg-primary-container text-on-primary-container';
+      return 'bg-primary-container/65 text-on-primary-container';
     case 'LOAN_CREATED':
     case 'LOAN_REOPENED':
-      return 'bg-secondary-container text-on-secondary-container';
+      return 'bg-secondary-container/70 text-on-secondary-container';
     case 'BOOK_UPDATED':
-      return 'bg-sky-container text-on-sky-container';
+      return 'bg-sky-container/65 text-on-sky-container';
     case 'BOOK_ARCHIVED':
     case 'LOAN_DELETED':
-      return 'bg-tertiary-container text-on-tertiary-container';
+      return 'bg-tertiary-container/60 text-on-tertiary-container';
     default:
       return 'bg-surface-container text-on-surface-variant';
+  }
+};
+
+const getActivityIconMeta = (action: string) => {
+  switch (action) {
+    case 'BOOK_ADDED':
+      return {
+        Icon: BookMarked,
+        tileClass: 'bg-primary-container/55 text-primary',
+      };
+    case 'BOOK_RESTORED':
+      return {
+        Icon: RotateCcw,
+        tileClass: 'bg-primary-container/55 text-primary',
+      };
+    case 'LOAN_RETURNED':
+      return {
+        Icon: CalendarClock,
+        tileClass: 'bg-primary-container/55 text-primary',
+      };
+    case 'LOAN_CREATED':
+    case 'LOAN_REOPENED':
+      return {
+        Icon: CalendarClock,
+        tileClass: 'bg-secondary-container/60 text-on-secondary-container',
+      };
+    case 'BOOK_UPDATED':
+      return {
+        Icon: Pencil,
+        tileClass: 'bg-sky-container/60 text-sky',
+      };
+    case 'BOOK_ARCHIVED':
+    case 'LOAN_DELETED':
+      return {
+        Icon: Archive,
+        tileClass: 'bg-tertiary-container/55 text-tertiary',
+      };
+    default:
+      return {
+        Icon: Clock3,
+        tileClass: 'bg-surface-container text-on-surface-variant',
+      };
   }
 };
 
@@ -100,6 +152,7 @@ const formatAuthorList = (authors?: { name: string }[]): string => {
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   userRole,
   onNavigate,
+  onOpenBookshelf,
   onLendBook,
 }) => {
   const [books, setBooks] = useState<Book[]>([]);
@@ -112,6 +165,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useSearchShortcut(searchInputRef, !selectedBook);
+
+  useDialogA11y({
+    open: Boolean(selectedBook),
+    onClose: () => setSelectedBook(null),
+    dialogRef: previewDialogRef,
+  });
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -139,35 +202,39 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     void loadDashboard();
   }, [userRole]);
 
-  useEffect(() => {
-    if (!selectedBook) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setSelectedBook(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [selectedBook]);
+  const bookTitleById = useMemo(
+    () => new Map(books.map((book) => [book.id, book.title])),
+    [books],
+  );
 
   const categories = useMemo(() => {
-    const counts = new Map<string, { name: string; count: number; coverUrl?: string }>();
+    const counts = new Map<
+      string,
+      { rawName: string; displayName: string; count: number; coverUrl?: string }
+    >();
     books.forEach((book) => {
-      const catName = book.categories[0]?.name || 'Umum';
-      const existing = counts.get(catName);
+      const rawName = book.categories[0]?.name?.trim() || 'Umum';
+      const key = rawName.toLowerCase();
+      const existing = counts.get(key);
       if (existing) {
         existing.count += 1;
         if (!existing.coverUrl && book.cover_url) existing.coverUrl = book.cover_url;
       } else {
-        counts.set(catName, { name: catName, count: 1, coverUrl: book.cover_url });
+        counts.set(key, {
+          rawName,
+          displayName: formatCategoryDisplayName(rawName),
+          count: 1,
+          coverUrl: book.cover_url,
+        });
       }
     });
-    return Array.from(counts.values()).slice(0, 8);
+    return Array.from(counts.values())
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          a.displayName.localeCompare(b.displayName, 'id', { sensitivity: 'base' }),
+      )
+      .slice(0, 8);
   }, [books]);
 
   const filteredBooks = useMemo(() => {
@@ -261,8 +328,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           <div className="inline-flex w-fit items-center gap-2 rounded-full bg-tertiary-container px-3.5 py-2 text-[12px] sm:text-[13px] font-medium text-on-tertiary-container">
             <Library className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-tertiary" strokeWidth={1.5} aria-hidden="true" />
-            <span className="tabular-nums font-semibold">{books.length}</span>
-            <span>buku tercatat</span>
+            {loading ? (
+              <Skeleton className="h-3.5 w-24 rounded-full" />
+            ) : (
+              <>
+                <span className="tabular-nums font-semibold">{books.length}</span>
+                <span>buku tercatat</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -270,19 +343,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           onSubmit={handleSearchSubmit}
           className="flex items-center gap-2 sm:max-w-2xl"
         >
-          <div className="relative flex flex-1 items-center h-[50px] sm:h-[52px] rounded-full bg-surface-container-lowest border border-outline-variant/85 shadow-[0_1px_3px_rgba(74,56,38,0.05)] px-4 focus-within:border-secondary/60 focus-within:ring-2 focus-within:ring-secondary/20 transition-[border-color,box-shadow]">
+          <div className="relative flex flex-1 min-w-0 items-center h-[50px] sm:h-[52px] rounded-full bg-surface-container-lowest border border-outline-variant/85 shadow-[0_1px_3px_rgba(74,56,38,0.05)] px-4 focus-within:border-secondary/60 focus-within:ring-2 focus-within:ring-secondary/20 transition-[border-color,box-shadow]">
             <Search
               className="pointer-events-none h-[18px] w-[18px] shrink-0 text-on-surface-variant"
               strokeWidth={1.5}
               aria-hidden="true"
             />
             <input
+              ref={searchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari judul, penulis, atau nomor ISBN..."
-              className="w-full bg-transparent pl-2.5 pr-2 text-[14px] sm:text-[15px] text-on-surface placeholder-on-surface-variant focus:outline-none"
+              placeholder="Cari judul, penulis, atau ISBN..."
+              className="w-full min-w-0 bg-transparent pl-2.5 pr-2 text-[14px] sm:text-[15px] text-on-surface placeholder-on-surface-variant focus:outline-none"
             />
+            {!searchQuery && (
+              <kbd
+                aria-hidden="true"
+                className="hidden lg:inline-flex items-center justify-center h-6 min-w-[24px] px-1.5 rounded-[6px] bg-surface-container text-[11px] font-mono font-semibold text-on-surface-variant shrink-0 pointer-events-none"
+              >
+                /
+              </kbd>
+            )}
             {searchQuery && (
               <button
                 type="button"
@@ -317,7 +399,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               className={`category-tile-squash flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[20px] ${
                 selectedCategory === 'all'
                   ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.05)] text-primary group-hover:bg-surface-container-high'
+                  : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.05)] text-primary group-hover:bg-surface-container-high'
               }`}
             >
               <LayoutGrid className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.5} aria-hidden="true" />
@@ -331,16 +413,27 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </span>
           </button>
 
-          {categories.map((cat, idx) => {
-            const CatIcon = getCategoryIcon(cat.name);
-            const isSelected = selectedCategory.toLowerCase() === cat.name.toLowerCase();
+          {loading
+            ? [1, 2, 3, 4, 5].map((item) => (
+                <div
+                  key={`cat-skeleton-${item}`}
+                  aria-hidden="true"
+                  className="flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
+                >
+                  <Skeleton tone="strong" className="h-14 w-14 sm:h-16 sm:w-16 rounded-[20px]" />
+                  <Skeleton className="h-3 w-12 rounded-full" />
+                </div>
+              ))
+            : categories.map((cat, idx) => {
+            const CatIcon = getCategoryIcon(cat.rawName);
+            const isSelected = selectedCategory.toLowerCase() === cat.rawName.toLowerCase();
             const swatch = getCategorySwatchByIndex(idx + 1);
             return (
               <button
-                key={cat.name}
+                key={cat.rawName.toLowerCase()}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() => setSelectedCategory(isSelected ? 'all' : cat.name)}
+                onClick={() => setSelectedCategory(isSelected ? 'all' : cat.rawName)}
                 className="group flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
               >
                 <span
@@ -357,7 +450,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     isSelected ? 'text-on-surface' : 'text-on-surface-variant'
                   }`}
                 >
-                  {cat.name}
+                  {cat.displayName}
                 </span>
               </button>
             );
@@ -391,8 +484,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onNavigate('books')}
-              className="inline-flex min-h-[44px] touch-target-y items-center rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] px-4 text-[12px] sm:text-[13px] font-semibold text-on-surface hover:bg-surface-container-high"
+              onClick={() =>
+                onOpenBookshelf
+                  ? onOpenBookshelf({
+                      search: searchQuery.trim() || undefined,
+                      category: selectedCategory !== 'all' ? selectedCategory : undefined,
+                    })
+                  : onNavigate('books')
+              }
+              className="inline-flex min-h-[44px] touch-target-y items-center rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] px-4 text-[12px] sm:text-[13px] font-semibold text-on-surface hover:bg-surface-container-high"
             >
               Lihat semua
             </button>
@@ -402,7 +502,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   type="button"
                   aria-label="Geser ke kiri"
                   onClick={() => scrollCarousel('left')}
-                  className="hidden sm:inline-flex h-11 w-11 touch-target items-center justify-center rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] text-on-surface hover:bg-surface-container-high"
+                  className="hidden sm:inline-flex h-11 w-11 touch-target items-center justify-center rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] text-on-surface hover:bg-surface-container-high"
                 >
                   <ChevronLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -410,7 +510,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   type="button"
                   aria-label="Geser ke kanan"
                   onClick={() => scrollCarousel('right')}
-                  className="hidden sm:inline-flex h-11 w-11 touch-target items-center justify-center rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.06)] text-on-surface hover:bg-surface-container-high"
+                  className="hidden sm:inline-flex h-11 w-11 touch-target items-center justify-center rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] text-on-surface hover:bg-surface-container-high"
                 >
                   <ChevronRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -420,13 +520,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="aspect-[136/223] animate-pulse rounded-[14px] bg-surface-container-high" />
-            ))}
+          <div role="status" aria-label="Memuat koleksi buku">
+            <div className="-mx-4 flex gap-4 sm:gap-5 overflow-hidden px-4 pt-1 sm:mx-0 sm:px-0">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <BookCardSkeleton
+                  key={i}
+                  className="w-[124px] sm:w-[152px] md:w-[164px] shrink-0 pb-3"
+                />
+              ))}
+            </div>
+            <div className="h-px w-full bg-outline-variant" aria-hidden="true" />
           </div>
         ) : featuredBooks.length === 0 ? (
-          <div className="rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-6 sm:p-8 text-center">
+          <div className="rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-6 sm:p-8 text-center">
             {books.length === 0 ? (
               <ReadingCornerEmptyIllustration compact className="mb-3" />
             ) : (
@@ -501,7 +607,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         {authorsLabel}
                       </p>
                       <span
-                        className={`inline-flex items-center rounded-[8px] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
                           stock.isOutOfStock
                             ? 'bg-surface-container-high text-on-surface-variant'
                             : stock.borrowed > 0
@@ -527,31 +633,41 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Secondary Focus: iOS Grouped Loan Summary */}
       <section
-        className={`relative overflow-hidden rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] grid lg:grid-cols-[0.9fr_1.1fr] divide-y lg:divide-y-0 lg:divide-x divide-outline-variant ${
+        className={`relative overflow-hidden rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] grid lg:grid-cols-[0.9fr_1.1fr] divide-y lg:divide-y-0 lg:divide-x divide-outline-variant ${
           overdueCount > 0 ? 'ring-1 ring-warning/25' : ''
         }`}
       >
         <div className="p-4 sm:p-5 space-y-2.5 flex flex-col justify-center">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[16px] sm:text-[19px] font-semibold tracking-[-0.01em] leading-[1.3] text-on-surface">
-              {activeLoans.length > 0
-                ? `${activeLoans.length} pinjaman sedang berjalan`
-                : 'Pemantauan pinjaman barang'}
-            </h2>
-            {overdueCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-[10px] bg-warning-container px-2.5 py-0.5 text-[11px] font-semibold text-on-warning-container">
-                <AlertTriangle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-                <span>{overdueCount} terlambat</span>
-              </span>
-            )}
-          </div>
-          <p className="text-[13px] sm:text-[14.5px] leading-[1.55] text-on-surface-subtle">
-            {overdueCount > 0
-              ? `${overdueCount} pinjaman sudah melewati batas pengembalian. Segera periksa di menu Pinjaman.`
-              : activeLoans.length > 0
-              ? 'Pantau nama peminjam, lama peminjaman, dan tenggat pengembalian barang secara langsung.'
-              : 'Catat barang atau buku yang dipinjam agar durasi dan tanggal kembalinya selalu terpantau.'}
-          </p>
+          {loading ? (
+            <div className="space-y-2.5" aria-hidden="true">
+              <Skeleton tone="strong" className="h-5 w-48 max-w-full rounded-full" />
+              <Skeleton className="h-3.5 w-full rounded-full" />
+              <Skeleton className="h-3.5 w-4/5 rounded-full" />
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[16px] sm:text-[19px] font-semibold tracking-[-0.01em] leading-[1.3] text-on-surface">
+                  {activeLoans.length > 0
+                    ? `${activeLoans.length} pinjaman sedang berjalan`
+                    : 'Pemantauan pinjaman barang'}
+                </h2>
+                {overdueCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-[10px] bg-warning-container px-2.5 py-0.5 text-[11px] font-semibold text-on-warning-container">
+                    <AlertTriangle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{overdueCount} terlambat</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-[13px] sm:text-[14.5px] leading-[1.55] text-on-surface-subtle">
+                {overdueCount > 0
+                  ? `${overdueCount} pinjaman sudah melewati batas pengembalian. Segera periksa di menu Pinjaman.`
+                  : activeLoans.length > 0
+                  ? 'Pantau nama peminjam, lama peminjaman, dan tenggat pengembalian barang secara langsung.'
+                  : 'Catat barang atau buku yang dipinjam agar durasi dan tanggal kembalinya selalu terpantau.'}
+              </p>
+            </>
+          )}
           <div className="pt-1.5 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
             <button
               type="button"
@@ -572,7 +688,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
 
         <div className="flex flex-col justify-center">
-          {activeLoans.length === 0 ? (
+          {loading ? (
+            <div
+              role="status"
+              aria-label="Memuat ringkasan pinjaman"
+              className="divide-y divide-outline-variant"
+            >
+              {[1, 2, 3].map((idx) => (
+                <div
+                  key={`loan-skeleton-${idx}`}
+                  className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Skeleton tone="strong" className="h-3.5 w-3/4 rounded-full" />
+                    <Skeleton className="h-3 w-1/2 rounded-full" />
+                  </div>
+                  <Skeleton className="h-6 w-20 shrink-0 rounded-[10px]" />
+                </div>
+              ))}
+            </div>
+          ) : activeLoans.length === 0 ? (
             <div className="flex items-center justify-between gap-4 p-4 sm:p-5">
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] sm:text-[15px] font-semibold text-on-surface">Belum ada pinjaman aktif</p>
@@ -621,15 +756,45 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Tertiary Activity Feed as iOS Grouped Inset List */}
       <section className="space-y-2.5">
-        <div className="flex items-center gap-2 text-on-surface">
-          <Clock3 className="h-4 w-4 text-tertiary" strokeWidth={1.5} aria-hidden="true" />
-          <h2 className="text-[15px] sm:text-[18px] font-semibold tracking-[-0.01em] leading-[1.3]">
-            Aktivitas terbaru
-          </h2>
+        <div className="flex items-center justify-between gap-2 text-on-surface">
+          <div className="flex items-center gap-2">
+            <Clock3 className="h-4 w-4 text-tertiary" strokeWidth={1.5} aria-hidden="true" />
+            <h2 className="text-[15px] sm:text-[18px] font-semibold tracking-[-0.01em] leading-[1.3]">
+              Aktivitas terbaru
+            </h2>
+          </div>
+          {logs.length > 0 && (
+            <span className="text-xs font-medium text-on-surface-variant tabular-nums">
+              {Math.min(logs.length, 4)} catatan terakhir
+            </span>
+          )}
         </div>
 
-        <div className="rounded-[18px] bg-surface-container-low border border-outline-variant/80 overflow-hidden">
-          {logs.length === 0 ? (
+        <div className="rounded-[20px] bg-surface-container-lowest border border-outline-variant/75 shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden">
+          {loading ? (
+            <div
+              role="status"
+              aria-label="Memuat aktivitas terbaru"
+              className="divide-y divide-outline-variant"
+            >
+              {[1, 2, 3].map((idx) => (
+                <div
+                  key={`activity-skeleton-${idx}`}
+                  className="flex items-start gap-3.5 px-4 py-3.5 sm:px-5"
+                >
+                  <Skeleton tone="strong" className="mt-0.5 h-9 w-9 rounded-[12px] shrink-0" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                    <Skeleton className="h-5 w-24 rounded-full" />
+                  </div>
+                  <div className="shrink-0 space-y-1.5 pt-0.5 flex flex-col items-end">
+                    <Skeleton className="h-3 w-12 rounded-full" />
+                    <Skeleton className="h-2.5 w-9 rounded-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : logs.length === 0 ? (
             <div className="flex items-center gap-3.5 px-4 py-4 sm:px-5 text-[13px] sm:text-[14px] leading-[1.55] text-on-surface-subtle">
               <EmptyNotesAccent />
               <p>
@@ -638,28 +803,57 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           ) : (
             <div className="divide-y divide-outline-variant">
-              {logs.slice(0, 4).map((log, index) => (
-                <div
-                  key={log.id}
-                  style={{ '--stagger-index': index } as React.CSSProperties}
-                  className="stagger-row px-4 py-3 sm:px-5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getActivityBadgeStyle(log.action)}`}
+              {logs.slice(0, 4).map((log, index) => {
+                const { Icon: ActionIcon, tileClass } = getActivityIconMeta(log.action);
+                const timestamp = new Date(log.created_at);
+                const descriptionText = formatActivityDescription(
+                  log.description,
+                  bookTitleById,
+                );
+
+                return (
+                  <div
+                    key={log.id}
+                    style={{ '--stagger-index': index } as React.CSSProperties}
+                    className="stagger-row flex items-start gap-3.5 px-4 py-3.5 sm:px-5 hover:bg-surface-container-low/60 transition-colors"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className={`mt-0.5 h-9 w-9 rounded-[12px] shrink-0 flex items-center justify-center ${tileClass}`}
                     >
-                      {formatActivityAction(log.action)}
-                    </span>
-                    <span className="text-[12px] font-medium text-on-surface-variant tabular-nums">
-                      {new Date(log.created_at).toLocaleDateString('id-ID', {
-                        day: '2-digit',
-                        month: 'short',
-                      })}
-                    </span>
+                      <ActionIcon className="h-4 w-4" strokeWidth={1.75} />
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-[13.5px] sm:text-[14px] font-medium leading-[1.45] text-on-surface">
+                        {descriptionText}
+                      </p>
+                      <div>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getActivityBadgeStyle(log.action)}`}
+                        >
+                          {formatActivityAction(log.action)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right pt-0.5 tabular-nums">
+                      <div className="text-xs font-medium text-on-surface-variant">
+                        {timestamp.toLocaleDateString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                        })}
+                      </div>
+                      <div className="text-[11px] text-on-surface-subtle">
+                        {timestamp.toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                    </div>
                   </div>
-                  <p className="mt-1 text-[14px] leading-[1.5] text-on-surface-body">{log.description}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -668,6 +862,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       {/* Interactive Quick Book Preview Sheet */}
       {selectedBook && (() => {
         const selectedStock = getBookStockInfo(selectedBook, activeLoanCountMap.get(selectedBook.id) ?? 0);
+        const selectedBookLoans = getActiveLoansForBook(loans, selectedBook.id);
         const modal = (
           <div
             role="dialog"
@@ -677,8 +872,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4 modal-backdrop-enter"
           >
             <div
+              ref={previewDialogRef}
+              tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-[22px] bg-surface-container-lowest p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:rounded-[18px] sm:p-5 sm:pb-5 shadow-xl modal-sheet-enter"
+              className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-[22px] bg-surface-container-lowest p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:rounded-[18px] sm:p-5 sm:pb-5 shadow-xl modal-sheet-enter focus:outline-none"
             >
               <div className="mb-4 flex items-center justify-between">
                 <span className="font-mono text-[13px] font-medium text-on-surface-variant tabular-nums">
@@ -720,7 +917,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     {selectedBook.publication_year && <span className="tabular-nums">{selectedBook.publication_year}</span>}
                     {selectedBook.page_count && <span className="tabular-nums">{selectedBook.page_count} hlm</span>}
                     <span
-                      className={`inline-flex items-center rounded-[8px] px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
                         selectedStock.isOutOfStock
                           ? 'bg-surface-container-high text-on-surface-variant'
                           : selectedStock.borrowed > 0
@@ -735,6 +932,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                 </div>
               </div>
+
+              {selectedBookLoans.length > 0 && (
+                <div className="mt-3.5">
+                  <ActiveBookLoansStrip
+                    loans={selectedBookLoans}
+                    onOpenLoans={() => {
+                      setSelectedBook(null);
+                      onNavigate('loans');
+                    }}
+                  />
+                </div>
+              )}
 
               {selectedBook.description && (
                 <p className="mt-4 line-clamp-4 text-[15px] leading-[1.5] text-on-surface-body">

@@ -45,7 +45,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (!error) return this.props.children;
 
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-surface p-6">
+      <div className="flex min-h-[100dvh] w-full items-center justify-center bg-surface p-6">
         <div className="w-full max-w-lg rounded-[18px] bg-white p-6 shadow-lg">
           <h1 className="page-title">Terjadi kendala tampilan</h1>
           <p className="mt-2 text-sm leading-relaxed text-on-surface-subtle">

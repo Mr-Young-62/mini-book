@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BellRing,
   CheckCircle2,
+  ChevronDown,
   RefreshCw,
   Smartphone,
   Building,
@@ -33,6 +34,7 @@ import {
 } from '../services/pushService';
 import { LibraryService } from '../services/libraryService';
 import { LibrarySettings, UserRole } from '../types/library';
+import { Skeleton } from '../components/Skeleton';
 import {
   buildTimeSupabaseUrl,
   configureSupabase,
@@ -84,6 +86,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [supabaseUrl, setSupabaseUrl] = useState(effectiveSupabaseUrl || '');
   const [supabaseKey, setSupabaseKey] = useState(effectiveSupabaseKey || '');
   const [showSupabaseKey, setShowSupabaseKey] = useState(false);
+  const [showSupabaseConfig, setShowSupabaseConfig] = useState(!isSupabaseConfigured);
   const [pendingHostConfirm, setPendingHostConfirm] = useState<string | null>(
     null,
   );
@@ -230,7 +233,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       let configChanged = false;
       if (supabaseUrl && supabaseKey) {
-        const nextUrl = supabaseUrl.trim();
+        const nextUrl = supabaseUrl.trim().replace(/\/+$/, '');
         const nextKey = supabaseKey.trim();
         configChanged =
           nextUrl !== effectiveSupabaseUrl || nextKey !== effectiveSupabaseKey;
@@ -389,7 +392,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-5 items-start">
         <nav
           aria-label="Bagian pengaturan"
-          className="hidden lg:flex flex-col gap-0.5 sticky top-16 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-1.5"
+          className="hidden lg:flex flex-col gap-0.5 sticky top-16 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-1.5"
         >
           {navLinks.map((link) => (
             <a
@@ -412,7 +415,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <a
               key={link.href}
               href={link.href}
-              className="shrink-0 touch-target-y rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.05)] px-3.5 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface whitespace-nowrap"
+              className="shrink-0 touch-target-y rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.05)] px-3.5 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface whitespace-nowrap"
             >
               {link.label}
             </a>
@@ -425,7 +428,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {/* 1. Library Profile */}
             <section
               id="profil"
-              className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
+              className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
               <div className="px-4 py-3.5 sm:px-5 sm:py-4">
                 <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
@@ -529,161 +532,213 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </section>
 
             {/* 2. Database Connection */}
-            <section
-              id="koneksi"
-              className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-                <div>
-                  <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
-                    <Database className="w-4 h-4 text-sky shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                    <span>Koneksi database Supabase</span>
-                  </h2>
-                  <p className="text-xs text-on-surface-subtle mt-0.5">
-                    Sinkronkan katalog buku, sampul, pinjaman, dan akun lintas perangkat.
-                  </p>
-                </div>
+            {(() => {
+              const isConfigExpanded =
+                !isSupabaseConfigured ||
+                showSupabaseConfig ||
+                Boolean(pendingHostConfirm) ||
+                confirmingReset;
+              let connectedHost = '';
+              if (effectiveSupabaseUrl) {
+                try {
+                  connectedHost = new URL(effectiveSupabaseUrl).hostname;
+                } catch {
+                  connectedHost = effectiveSupabaseUrl;
+                }
+              }
 
-                <span
-                  className={`px-2.5 py-1 rounded-[10px] text-[11px] font-semibold ${
-                    isSupabaseConfigured
-                      ? 'bg-primary-container text-on-primary-container'
-                      : 'bg-surface-container text-on-surface-variant'
-                  }`}
+              return (
+                <section
+                  id="koneksi"
+                  className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
                 >
-                  {isSupabaseConfigured ? 'Terhubung ke Cloud' : 'Mode Lokal'}
-                </span>
-              </div>
+                  <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
+                    <div>
+                      <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                        <Database className="w-4 h-4 text-sky shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                        <span>Koneksi database Supabase</span>
+                      </h2>
+                      <p className="text-xs text-on-surface-subtle mt-0.5">
+                        Sinkronkan katalog buku, sampul, pinjaman, dan akun lintas perangkat.
+                      </p>
+                    </div>
 
-              <div className="p-4 sm:p-5 space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label htmlFor="settings-supabase-url" className={labelClass}>
-                      Supabase URL
-                    </label>
-                    <input
-                      id="settings-supabase-url"
-                      type="text"
-                      value={supabaseUrl}
-                      onChange={(e) => {
-                        setSupabaseUrl(e.target.value);
-                        if (pendingHostConfirm) setPendingHostConfirm(null);
-                      }}
-                      placeholder="https://xyzproject.supabase.co"
-                      className={`${inputClass} font-mono text-xs`}
-                    />
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-[10px] text-[11px] font-semibold ${
+                          isSupabaseConfigured
+                            ? 'bg-primary-container text-on-primary-container'
+                            : 'bg-surface-container text-on-surface-variant'
+                        }`}
+                      >
+                        {isSupabaseConfigured ? 'Terhubung ke Cloud' : 'Mode Lokal'}
+                      </span>
+                      {isSupabaseConfigured && isConfigExpanded && !pendingHostConfirm && !confirmingReset && (
+                        <button
+                          type="button"
+                          aria-expanded={true}
+                          onClick={() => setShowSupabaseConfig(false)}
+                          className="min-h-[36px] touch-target-y rounded-full bg-surface-container px-3 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                        >
+                          Sembunyikan
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div>
-                    <label htmlFor="settings-supabase-key" className={labelClass}>
-                      Publishable / Anon Key
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="settings-supabase-key"
-                        type={showSupabaseKey ? 'text' : 'password'}
-                        value={supabaseKey}
-                        onChange={(e) => setSupabaseKey(e.target.value)}
-                        placeholder="sbp_... atau eyJhbGciOi..."
-                        className={`${inputClass} pr-11 font-mono text-xs`}
-                      />
+                  {!isConfigExpanded ? (
+                    <div className="px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 text-xs text-on-surface-variant">
+                        <span className="text-on-surface-subtle">Host aktif: </span>
+                        <span className="font-mono font-medium text-on-surface break-all">
+                          {connectedHost || 'Cloud aktif'}
+                        </span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setShowSupabaseKey((prev) => !prev)}
-                        aria-label={
-                          showSupabaseKey
-                            ? 'Sembunyikan kunci Supabase'
-                            : 'Tampilkan kunci Supabase'
-                        }
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 touch-target items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-lowest hover:text-on-surface"
+                        aria-expanded={false}
+                        onClick={() => setShowSupabaseConfig(true)}
+                        className="inline-flex min-h-[40px] touch-target-y items-center gap-1.5 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
                       >
-                        {showSupabaseKey ? (
-                          <EyeOff className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                        ) : (
-                          <Eye className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                        <span>Ubah konfigurasi</span>
+                        <ChevronDown className="h-3.5 w-3.5 text-on-surface-variant" strokeWidth={1.6} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="p-4 sm:p-5 space-y-3.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                          <div>
+                            <label htmlFor="settings-supabase-url" className={labelClass}>
+                              Supabase URL
+                            </label>
+                            <input
+                              id="settings-supabase-url"
+                              type="text"
+                              value={supabaseUrl}
+                              onChange={(e) => {
+                                setSupabaseUrl(e.target.value);
+                                if (pendingHostConfirm) setPendingHostConfirm(null);
+                              }}
+                              placeholder="https://xyzproject.supabase.co"
+                              className={`${inputClass} font-mono text-xs`}
+                            />
+                          </div>
+
+                          <div>
+                            <label htmlFor="settings-supabase-key" className={labelClass}>
+                              Publishable / Anon Key
+                            </label>
+                            <div className="relative">
+                              <input
+                                id="settings-supabase-key"
+                                type={showSupabaseKey ? 'text' : 'password'}
+                                value={supabaseKey}
+                                onChange={(e) => setSupabaseKey(e.target.value)}
+                                placeholder="sbp_... atau eyJhbGciOi..."
+                                className={`${inputClass} pr-11 font-mono text-xs`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowSupabaseKey((prev) => !prev)}
+                                aria-label={
+                                  showSupabaseKey
+                                    ? 'Sembunyikan kunci Supabase'
+                                    : 'Tampilkan kunci Supabase'
+                                }
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 touch-target items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-lowest hover:text-on-surface"
+                              >
+                                {showSupabaseKey ? (
+                                  <EyeOff className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                                ) : (
+                                  <Eye className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {pendingHostConfirm && (
+                          <div
+                            role="alert"
+                            className="rounded-[12px] bg-warning-container p-3.5 space-y-2.5"
+                          >
+                            <p className="text-xs font-medium text-on-warning-container">
+                              Koneksi akan diarahkan ke host <span className="font-mono font-semibold">{pendingHostConfirm}</span>. Pastikan host tersebut milik proyek Supabase yang tepercaya.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void executeSave(true)}
+                                className="min-h-[44px] touch-target-y rounded-full bg-warning px-4 text-xs font-semibold text-on-primary hover:bg-warning-hover"
+                              >
+                                Ya, arahkan ke host baru
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPendingHostConfirm(null);
+                                  setErrorMessage('Perubahan koneksi Supabase dibatalkan.');
+                                }}
+                                className="min-h-[44px] touch-target-y rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          </div>
                         )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                      </div>
 
-                {pendingHostConfirm && (
-                  <div
-                    role="alert"
-                    className="rounded-[12px] bg-warning-container p-3.5 space-y-2.5"
-                  >
-                    <p className="text-xs font-medium text-on-warning-container">
-                      Koneksi akan diarahkan ke host <span className="font-mono font-semibold">{pendingHostConfirm}</span>. Pastikan host tersebut milik proyek Supabase yang tepercaya.
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void executeSave(true)}
-                        className="min-h-[44px] touch-target-y rounded-full bg-warning px-4 text-xs font-semibold text-on-primary hover:bg-warning-hover"
-                      >
-                        Ya, arahkan ke host baru
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingHostConfirm(null);
-                          setErrorMessage('Perubahan koneksi Supabase dibatalkan.');
-                        }}
-                        className="min-h-[44px] touch-target-y rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
-                      >
-                        Batal
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 text-xs">
+                        <div className="text-on-surface-subtle">
+                          Migrasi skema tersedia di{' '}
+                          <code className="font-mono font-semibold text-on-surface">
+                            supabase/migrations/
+                          </code>
+                        </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 text-xs">
-                <div className="text-on-surface-subtle">
-                  Migrasi skema tersedia di{' '}
-                  <code className="font-mono font-semibold text-on-surface">
-                    supabase/migrations/
-                  </code>
-                </div>
+                        {isSupabaseConfigured && !confirmingReset && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingReset(true)}
+                            className="min-h-[38px] rounded-full px-3 text-xs font-semibold text-error hover:bg-error-container/50 hover:text-error-hover touch-target-y"
+                          >
+                            Putuskan & pakai mode lokal
+                          </button>
+                        )}
+                      </div>
 
-                {isSupabaseConfigured && !confirmingReset && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingReset(true)}
-                    className="min-h-[38px] rounded-full px-3 text-xs font-semibold text-error hover:bg-error-container/50 hover:text-error-hover touch-target-y"
-                  >
-                    Putuskan & pakai mode lokal
-                  </button>
-                )}
-              </div>
-
-              {confirmingReset && (
-                <div
-                  role="alert"
-                  className="bg-error-container px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <span className="text-xs font-medium text-error">
-                    Putuskan koneksi cloud dan gunakan data lokal perangkat ini?
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingReset(false)}
-                      className="min-h-[42px] touch-target-y rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmResetToSandbox}
-                      className="min-h-[42px] touch-target-y rounded-full bg-error px-4 text-xs font-semibold text-on-primary hover:bg-error-hover"
-                    >
-                      Ya, putuskan
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
+                      {confirmingReset && (
+                        <div
+                          role="alert"
+                          className="bg-error-container px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <span className="text-xs font-medium text-error">
+                            Putuskan koneksi cloud dan gunakan data lokal perangkat ini?
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmingReset(false)}
+                              className="min-h-[42px] touch-target-y rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
+                            >
+                              Batal
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleConfirmResetToSandbox}
+                              className="min-h-[42px] touch-target-y rounded-full bg-error px-4 text-xs font-semibold text-on-primary hover:bg-error-hover"
+                            >
+                              Ya, putuskan
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* Primary Save Bar */}
             <div className="bg-surface-container-low border border-outline-variant/80 rounded-[18px] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -705,7 +760,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {canManageRoles && (
             <section
               id="akses"
-              className="scroll-mt-20 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
+              className="scroll-mt-20 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
                 <div>
@@ -774,7 +829,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   Daftar akun & peran
                 </div>
                 {roleLoading ? (
-                  <div className="h-14 bg-surface-container-lowest animate-pulse" />
+                  <div
+                    role="status"
+                    aria-label="Memuat daftar akun dan peran"
+                    className="divide-y divide-outline-variant"
+                  >
+                    {[1, 2].map((idx) => (
+                      <div
+                        key={`role-skeleton-${idx}`}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <Skeleton tone="strong" className="h-9 w-9 shrink-0 rounded-full" />
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <Skeleton tone="strong" className="h-3.5 w-32 max-w-full rounded-full" />
+                            <Skeleton className="h-3 w-44 max-w-full rounded-full" />
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          <Skeleton className="h-10 w-32 flex-1 sm:flex-initial rounded-[14px]" />
+                          <Skeleton tone="strong" className="h-10 w-24 shrink-0 rounded-full" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 ) : roleAssignments.length === 0 ? (
                   <p className="px-4 py-3.5 sm:px-5 text-xs text-on-surface-subtle">
                     {isSupabaseConfigured
@@ -864,7 +942,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {/* 4. System Updates & Device Notifications */}
           <section
             id="sistem"
-            className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
+            className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
           >
             {/* App Updates Header */}
             <div className="px-4 py-3.5 sm:px-5 sm:py-4">

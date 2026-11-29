@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildCategoryOptions, filterCategoryOptions } from './categoryOptions';
+import {
+  buildCategoryOptions,
+  filterCategoryOptions,
+  formatCategoryDisplayName,
+} from './categoryOptions';
 
 describe('buildCategoryOptions', () => {
   it('deduplicates categories case-insensitively and counts each book once per category', () => {
@@ -68,5 +72,21 @@ describe('filterCategoryOptions', () => {
       includeAll: false,
       options: [],
     });
+  });
+});
+
+describe('formatCategoryDisplayName', () => {
+  it('converts long all-caps category labels into title case', () => {
+    expect(formatCategoryDisplayName('FIKSI INGGRIS / NOVEL')).toBe('Fiksi Inggris / Novel');
+  });
+
+  it('preserves normal mixed case and short acronyms', () => {
+    expect(formatCategoryDisplayName('Business & Economics')).toBe('Business & Economics');
+    expect(formatCategoryDisplayName('IT')).toBe('IT');
+    expect(formatCategoryDisplayName('UI')).toBe('UI');
+  });
+
+  it('falls back to Umum for blank strings', () => {
+    expect(formatCategoryDisplayName('   ')).toBe('Umum');
   });
 });
