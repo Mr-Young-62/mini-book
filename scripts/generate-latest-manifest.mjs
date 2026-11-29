@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// ReadOwl updater — generate latest.json release manifest (Tahap A).
+// MeelieFont Android updater: generate the latest.json release manifest.
 //
-// Produces the manifest consumed by the in-app updater (see READOWL-UPDATER-PLAN.md §3.2).
-// Designed for CI (android-release.yml) but runnable locally for testing.
+// Produces the manifest consumed by the in-app updater
+// (see docs/architecture/READOWL-UPDATER-PLAN.md).
+// Designed for CI (.github/workflows/android-release.yml) and local CLI testing.
 //
 // Examples:
 //   node scripts/generate-latest-manifest.mjs \
@@ -18,7 +19,7 @@
 //   - The manifest is generated locally and uploaded AFTER the APK upload is verified.
 //   - `--published <path>` enforces versionCode monotonicity against the currently
 //     published manifest (fail closed when the published manifest is unusable).
-//   - Ed25519 signing of the manifest is added in Tahap E (separate step/flag).
+//   - Ed25519 manifest signing is applied in a separate step via scripts/sign-manifest.mjs.
 
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';

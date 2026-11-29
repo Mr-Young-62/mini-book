@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -74,6 +75,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
   // Modal state
   const [showForm, setShowForm] = useState(false);
   const [pickerMode, setPickerMode] = useState<PickerMode>('catalog');
+  const [pickerSlideTick, setPickerSlideTick] = useState(0);
   const [bookPickerQuery, setBookPickerQuery] = useState('');
   const [showAllPickerBooks, setShowAllPickerBooks] = useState(false);
   const [selectedBookId, setSelectedBookId] = useState('');
@@ -139,13 +141,18 @@ export const LoansPage: React.FC<LoansPageProps> = ({
 
   useEffect(() => {
     if (!showForm) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setShowForm(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [showForm]);
 
   const enrichedLoans = useMemo(() => {
@@ -228,6 +235,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
   const openNewLoanModal = () => {
     const today = toLocalDateString();
     setPickerMode(books.length > 0 ? 'catalog' : 'manual');
+    setPickerSlideTick(0);
     setBookPickerQuery('');
     setShowAllPickerBooks(false);
     setSelectedBookId('');
@@ -241,6 +249,9 @@ export const LoansPage: React.FC<LoansPageProps> = ({
   };
 
   const handleSelectPickerMode = (mode: PickerMode) => {
+    if (mode !== pickerMode) {
+      setPickerSlideTick((prev) => prev + 1);
+    }
     setPickerMode(mode);
     setFormError(null);
     if (mode === 'manual') {
@@ -434,7 +445,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
   const renderStatusBadge = (status: LoanStatus) => {
     if (status === 'returned') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#E5F2EE] px-2.5 py-1 text-xs font-semibold text-[#165243]">
+        <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-primary-container px-2.5 py-1 text-xs font-semibold text-on-primary-container">
           <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
           <span>{loanStatusLabel[status]}</span>
         </span>
@@ -442,14 +453,14 @@ export const LoansPage: React.FC<LoansPageProps> = ({
     }
     if (status === 'overdue') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F7EAE4] px-2.5 py-1 text-xs font-semibold text-[#9E4028]">
+        <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-warning-container px-2.5 py-1 text-xs font-semibold text-on-warning-container">
           <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
           <span>{loanStatusLabel[status]}</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F7EDD6] px-2.5 py-1 text-xs font-semibold text-[#7A510B]">
+      <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-secondary-container px-2.5 py-1 text-xs font-semibold text-on-secondary-container">
         <Clock3 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
         <span>{loanStatusLabel[status]}</span>
       </span>
@@ -464,7 +475,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
           <h1 className="page-title">
             Pinjaman
           </h1>
-          <p className="text-[13px] md:text-[15px] leading-[1.55] text-[#686C65] mt-1">
+          <p className="text-[13px] md:text-[15px] leading-[1.55] text-on-surface-variant mt-1">
             Catat peminjam, pantau durasi pinjam berjalan, dan pastikan buku kembali tepat waktu.
           </p>
         </div>
@@ -472,7 +483,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
         <button
           type="button"
           onClick={openNewLoanModal}
-          className="btn-hero-marigold inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[46px] w-full sm:w-auto px-5 text-[13.5px] sm:text-sm font-bold rounded-[12px] shrink-0"
+          className="btn-hero-marigold inline-flex items-center justify-center gap-2 min-h-[48px] w-full sm:w-auto px-6 text-[14px] font-bold rounded-full shrink-0"
         >
           <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           <span>Catat pinjaman</span>
@@ -480,13 +491,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       </div>
 
       {localFallback && (
-        <div className="rounded-[18px] bg-[#F7EDD6] px-4 py-3 text-xs font-medium text-[#7A510B]">
+        <div className="rounded-[18px] bg-secondary-container px-4 py-3 text-xs font-medium text-on-secondary-container">
           Tabel cloud pinjaman belum terpasang. Data pinjaman sementara disimpan di perangkat ini.
         </div>
       )}
 
       {pageError && (
-        <div role="alert" className="rounded-[18px] bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#B3261E]">
+        <div role="alert" className="rounded-[18px] bg-error-container px-4 py-3 text-xs font-medium text-error">
           {pageError}
         </div>
       )}
@@ -494,15 +505,15 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       {counts.overdue > 0 && (
         <div
           role="alert"
-          className="rounded-[18px] bg-[#F7EAE4] border-l-4 border-[#B9543A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="rounded-[18px] bg-warning-container border-l-4 border-warning p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 surface-reveal"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-[#B9543A] shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+            <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             <div>
-              <p className="text-sm font-bold text-[#9E4028]">
+              <p className="text-sm font-bold text-on-warning-container">
                 {counts.overdue} pinjaman melewati batas pengembalian
               </p>
-              <p className="text-xs text-[#9E4028]/85 mt-0.5">
+              <p className="text-xs text-on-warning-container/85 mt-0.5">
                 Segera ingatkan peminjam atau tandai sudah dikembalikan agar stok buku kembali tersedia di rak.
               </p>
             </div>
@@ -511,7 +522,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
             <button
               type="button"
               onClick={() => setFilterTab('overdue')}
-              className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-[12px] bg-[#B9543A] px-4 text-xs font-semibold text-white hover:bg-[#9E4028]"
+              className="inline-flex min-h-[44px] touch-target-y shrink-0 items-center justify-center rounded-full bg-warning px-4 text-xs font-semibold text-on-primary hover:bg-warning-hover"
             >
               Lihat yang terlambat
             </button>
@@ -520,45 +531,49 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       )}
 
       {/* Summary strip as iOS grouped surface */}
-      <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(38,41,37,0.04)] grid grid-cols-3 gap-px bg-[#ECE7DD]">
-        <div className="bg-white p-3.5 sm:p-4 flex flex-col justify-between">
-          <span className="text-[11px] sm:text-xs font-medium text-[#686C65]">Dipinjam</span>
-          <div className="mt-1 text-xl sm:text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#262925]">
+      <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(38,41,37,0.04)] grid grid-cols-3 gap-px bg-outline-variant">
+        <div className="min-w-0 bg-secondary-container/40 p-3.5 sm:p-4 flex flex-col justify-between">
+          <span className="text-[11px] sm:text-xs font-semibold text-on-secondary-container">Dipinjam</span>
+          <div className="mt-1 text-xl sm:text-2xl font-bold tracking-[-0.02em] tabular-nums text-on-secondary-container">
             {counts.active}
           </div>
-          <span className="hidden sm:block text-xs text-[#737770] mt-1">Pinjaman aktif berjalan</span>
+          <span className="hidden sm:block text-xs text-on-surface-body mt-1">Pinjaman aktif berjalan</span>
         </div>
 
-        <div className="bg-white p-3.5 sm:p-4 flex flex-col justify-between">
+        <div
+          className={`min-w-0 p-3.5 sm:p-4 flex flex-col justify-between ${
+            counts.overdue > 0 ? 'bg-warning-container/65' : 'bg-surface-container-lowest'
+          }`}
+        >
           <span
-            className={`text-[11px] sm:text-xs font-medium ${
-              counts.overdue > 0 ? 'text-[#9E4028]' : 'text-[#686C65]'
+            className={`text-[11px] sm:text-xs font-semibold ${
+              counts.overdue > 0 ? 'text-on-warning-container' : 'text-on-surface-variant'
             }`}
           >
             Terlambat
           </span>
           <div
             className={`mt-1 text-xl sm:text-2xl font-bold tracking-[-0.02em] tabular-nums ${
-              counts.overdue > 0 ? 'text-[#9E4028]' : 'text-[#262925]'
+              counts.overdue > 0 ? 'text-on-warning-container' : 'text-on-surface'
             }`}
           >
             {counts.overdue}
           </div>
           <span
             className={`hidden sm:block text-xs mt-1 ${
-              counts.overdue > 0 ? 'text-[#9E4028]' : 'text-[#737770]'
+              counts.overdue > 0 ? 'text-on-warning-container' : 'text-on-surface-subtle'
             }`}
           >
             Lewat batas pengembalian
           </span>
         </div>
 
-        <div className="bg-white p-3.5 sm:p-4 flex flex-col justify-between">
-          <span className="text-[11px] sm:text-xs font-medium text-[#165243]">Kembali</span>
-          <div className="mt-1 text-xl sm:text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#1F6F5B]">
+        <div className="min-w-0 bg-primary-container/45 p-3.5 sm:p-4 flex flex-col justify-between">
+          <span className="text-[11px] sm:text-xs font-semibold text-on-primary-container">Kembali</span>
+          <div className="mt-1 text-xl sm:text-2xl font-bold tracking-[-0.02em] tabular-nums text-primary">
             {counts.returned}
           </div>
-          <span className="hidden sm:block text-xs text-[#737770] mt-1">Selesai dikembalikan</span>
+          <span className="hidden sm:block text-xs text-on-surface-body mt-1">Selesai dikembalikan</span>
         </div>
       </div>
 
@@ -567,16 +582,24 @@ export const LoansPage: React.FC<LoansPageProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {filterOptions.map((tab) => {
             const active = filterTab === tab.key;
+            const activeClass =
+              tab.key === 'borrowed'
+                ? 'bg-secondary text-on-secondary-container'
+                : tab.key === 'overdue'
+                ? 'bg-warning text-on-primary'
+                : tab.key === 'returned'
+                ? 'bg-tertiary text-on-tertiary'
+                : 'bg-primary text-on-primary';
             return (
               <button
                 key={tab.key}
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilterTab(tab.key)}
-                className={`min-h-[36px] px-4 rounded-full text-xs font-semibold transition-colors tabular-nums ${
+                className={`min-h-[42px] touch-target-y px-4 rounded-full text-xs font-semibold transition-colors tabular-nums ${
                   active
-                    ? 'bg-[#1F6F5B] text-white'
-                    : 'bg-white shadow-[0_1px_2px_rgba(38,41,37,0.05)] text-[#363A34] hover:bg-[#ECE8DF] hover:text-[#262925]'
+                    ? activeClass
+                    : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.05)] text-on-surface-body hover:bg-surface-container-high hover:text-on-surface'
                 }`}
               >
                 <span className="reserve-bold items-center" data-label={`${tab.label} (${tab.count})`}>
@@ -589,7 +612,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
 
         <div className="relative w-full md:w-72">
           <Search
-            className="w-4 h-4 text-[#686C65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-[18px] h-[18px] text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
             strokeWidth={1.5}
             aria-hidden="true"
           />
@@ -599,31 +622,31 @@ export const LoansPage: React.FC<LoansPageProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama peminjam atau barang..."
             aria-label="Cari catatan pinjaman"
-            className="w-full min-h-[44px] pl-10 pr-4 bg-white shadow-[0_1px_3px_rgba(38,41,37,0.05)] rounded-[12px] text-sm text-[#262925] placeholder:text-[#686C65] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/20 transition-shadow"
+            className="w-full min-h-[50px] sm:min-h-[52px] pl-11 pr-4 bg-surface-container-lowest border border-outline-variant/85 shadow-[0_1px_3px_rgba(74,56,38,0.05)] rounded-full text-[14px] sm:text-[15px] text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 transition-[border-color,box-shadow]"
           />
         </div>
       </div>
 
       {/* Loans list */}
       {loading ? (
-        <div className="rounded-[18px] bg-white shadow-[0_1px_3px_rgba(38,41,37,0.04)] divide-y divide-[#ECE7DD]">
+        <div className="rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] divide-y divide-outline-variant">
           {[1, 2, 3].map((idx) => (
-            <div key={idx} className="h-32 animate-pulse bg-white first:rounded-t-[18px] last:rounded-b-[18px]" />
+            <div key={idx} className="h-32 animate-pulse bg-surface-container-lowest first:rounded-t-[18px] last:rounded-b-[18px]" />
           ))}
         </div>
       ) : filteredLoans.length === 0 ? (
-        <div className="bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] px-5 py-10 text-center">
+        <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] px-5 py-10 text-center">
           {loans.length === 0 ? (
             <EmptyLoansIllustration className="mb-3" />
           ) : (
             <EmptySearchIllustration className="mb-3" />
           )}
-          <h2 className="text-[15px] sm:text-base font-semibold text-[#262925]">
+          <h2 className="text-[15px] sm:text-base font-semibold text-on-surface text-balance">
             {loans.length === 0
               ? 'Belum ada catatan pinjaman'
               : 'Tidak ada pinjaman yang cocok'}
           </h2>
-          <p className="text-[13px] sm:text-sm leading-[1.55] text-[#737770] mt-1 max-w-md mx-auto">
+          <p className="text-[13px] sm:text-sm leading-[1.55] text-on-surface-subtle mt-1 max-w-md mx-auto">
             {loans.length === 0
               ? 'Mulai catat buku atau barang yang sedang dipinjam beserta nama peminjam dan batas kembalinya.'
               : 'Coba ubah filter status atau kata kunci pencarian.'}
@@ -632,7 +655,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
             <button
               type="button"
               onClick={openNewLoanModal}
-              className="btn-hero-marigold mt-4 inline-flex items-center gap-2 min-h-[46px] px-5 text-sm font-bold rounded-[12px]"
+              className="btn-hero-marigold mt-4 inline-flex items-center gap-2 min-h-[48px] px-6 text-sm font-bold rounded-full"
             >
               <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Catat pinjaman pertama</span>
@@ -640,22 +663,21 @@ export const LoansPage: React.FC<LoansPageProps> = ({
           )}
         </div>
       ) : (
-        <div className="rounded-[18px] bg-white shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-[#ECE7DD]">
-          {filteredLoans.map((loan) => {
+        <div className="rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant">
+          {filteredLoans.map((loan, index) => {
             const linkedBook = loan.book_id ? bookById.get(loan.book_id) : undefined;
             const isOverdue = loan.status === 'overdue';
             return (
               <div
                 key={loan.id}
-                className="relative p-4 sm:p-5 flex flex-col justify-between gap-3.5 hover:bg-[#FAF9F5] transition-colors"
+                style={{ '--stagger-index': index } as React.CSSProperties}
+                className={`stagger-row relative p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-colors ${
+                  isOverdue
+                    ? 'bg-warning-container/25 hover:bg-warning-container/40'
+                    : 'hover:bg-surface-container-low'
+                }`}
               >
-                {isOverdue && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-4 left-0 w-[3px] rounded-r-full bg-[#B9543A]"
-                  />
-                )}
-                <div className={isOverdue ? 'pl-2' : ''}>
+                <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
                       {linkedBook && (
@@ -670,10 +692,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                         </div>
                       )}
                       <div className="min-w-0">
-                        <h3 className="book-title text-[#262925]">
+                        <h3 className="book-title text-on-surface">
                           {loan.item_name}
                         </h3>
-                        <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-normal text-[#686C65]">
+                        <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-normal text-on-surface-variant">
                           <User className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
                           <span>Peminjam: {loan.borrower_name}</span>
                         </p>
@@ -683,34 +705,34 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                   </div>
 
                   {/* Hairline-separated date & duration strip */}
-                  <div className="mt-3.5 grid grid-cols-3 gap-3 border-t border-[#ECE7DD] pt-3">
+                  <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2.5 border-t border-outline-variant pt-3">
                     <div>
-                      <span className="block text-xs font-normal text-[#686C65]">
+                      <span className="block text-xs font-normal text-on-surface-variant">
                         Dipinjam
                       </span>
-                      <span className="mt-0.5 block text-xs font-medium text-[#262925] tabular-nums">
+                      <span className="mt-0.5 block text-xs font-medium text-on-surface tabular-nums">
                         {formatShortDateId(loan.borrowed_at)}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-xs font-normal text-[#686C65]">
+                      <span className="block text-xs font-normal text-on-surface-variant">
                         Batas kembali
                       </span>
-                      <span className="mt-0.5 block text-xs font-medium text-[#262925] tabular-nums">
+                      <span className="mt-0.5 block text-xs font-medium text-on-surface tabular-nums">
                         {formatShortDateId(loan.due_date)}
                       </span>
                     </div>
-                    <div>
-                      <span className="block text-xs font-normal text-[#686C65]">
+                    <div className="col-span-2 sm:col-span-1">
+                      <span className="block text-xs font-normal text-on-surface-variant">
                         Durasi
                       </span>
                       <span
                         className={`mt-0.5 block text-xs font-medium tabular-nums ${
                           isOverdue
-                            ? 'text-[#9E4028]'
+                            ? 'text-on-warning-container'
                             : loan.status === 'returned'
-                            ? 'text-[#165243]'
-                            : 'text-[#262925]'
+                            ? 'text-on-primary-container'
+                            : 'text-on-surface'
                         }`}
                       >
                         {loan.duration.durationLabel} · {loan.duration.deadlineLabel}
@@ -719,19 +741,19 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                   </div>
 
                   {loan.notes && (
-                    <p className="mt-2.5 text-xs text-[#737770] leading-relaxed">
+                    <p className="mt-2.5 text-xs text-on-surface-subtle leading-relaxed">
                       Catatan: {loan.notes}
                     </p>
                   )}
                 </div>
 
                 {/* Actions */}
-                <div className={`flex items-center justify-between gap-2 ${isOverdue ? 'pl-2' : ''}`}>
+                <div className="flex items-center justify-between gap-2">
                   {loan.status === 'returned' ? (
                     <button
                       type="button"
                       onClick={() => handleReopenLoan(loan.id)}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-[12px] bg-[#F2EFE8] text-xs font-semibold text-[#262925] hover:bg-[#E7E2D7]"
+                      className="inline-flex items-center gap-1.5 min-h-[46px] touch-target-y px-4 rounded-full bg-surface-container text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
                     >
                       <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
                       <span>Tandai dipinjam lagi</span>
@@ -740,7 +762,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                     <button
                       type="button"
                       onClick={() => handleMarkReturned(loan.id)}
-                      className="btn-primary-tactile inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-[12px] text-xs font-semibold"
+                      className="btn-primary-tactile inline-flex items-center gap-1.5 min-h-[46px] px-5 rounded-full text-xs font-semibold"
                     >
                       <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                       <span>Tandai dikembalikan</span>
@@ -751,7 +773,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                     type="button"
                     onClick={() => handleDeleteLoan(loan.id)}
                     aria-label={`Hapus catatan pinjaman ${loan.item_name}`}
-                    className="inline-flex items-center justify-center w-10 h-10 rounded-[12px] bg-[#FDECEC]/70 text-[#B3261E] hover:bg-[#FDECEC]"
+                    className="inline-flex items-center justify-center w-11 h-11 touch-target rounded-full bg-error-container/70 text-error hover:bg-error-container"
                   >
                     <Trash2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                   </button>
@@ -763,27 +785,28 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       )}
 
       {/* New Loan Modal */}
-      {showForm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#262925]/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="new-loan-title"
-          onClick={() => setShowForm(false)}
-        >
+      {showForm && (() => {
+        const modal = (
           <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-[18px] bg-white p-4 sm:p-6 space-y-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-on-surface/50 p-0 sm:p-4 modal-backdrop-enter"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-loan-title"
+            onClick={() => setShowForm(false)}
           >
+            <div
+              className="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-[22px] sm:rounded-[18px] bg-surface-container-lowest p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-6 sm:pb-6 space-y-4 shadow-xl modal-sheet-enter"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2
                   id="new-loan-title"
-                  className="text-lg font-semibold text-[#262925]"
+                  className="text-lg font-semibold text-on-surface text-balance"
                 >
                   Catat pinjaman baru
                 </h2>
-                <p className="text-xs text-[#737770] mt-0.5">
+                <p className="text-xs text-on-surface-subtle mt-0.5">
                   Pilih buku lewat pratinjau sampul atau catat barang manual.
                 </p>
               </div>
@@ -791,26 +814,41 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                 type="button"
                 onClick={() => setShowForm(false)}
                 aria-label="Tutup form pinjaman"
-                className="w-9 h-9 rounded-[12px] bg-[#F2EFE8] text-[#262925] hover:bg-[#E7E2D7] flex items-center justify-center shrink-0"
+                className="w-10 h-10 touch-target rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateLoan} className="space-y-3.5">
+            <form onSubmit={handleCreateLoan} className="space-y-3.5 modal-follow-through">
               {/* Pill Segmented Control */}
-              <div className="grid grid-cols-2 gap-1 rounded-full bg-[#E8E3D9] p-1">
+              <div className="relative grid grid-cols-2 gap-1 rounded-full bg-surface-container-highest p-1 min-h-[48px]">
+                <span
+                  aria-hidden="true"
+                  className="segmented-pill-indicator"
+                  style={
+                    {
+                      '--seg-count': 2,
+                      '--seg-index': pickerMode === 'catalog' ? 0 : 1,
+                    } as React.CSSProperties
+                  }
+                >
+                  <span
+                    key={pickerSlideTick}
+                    className={pickerSlideTick > 0 ? 'segmented-pill-fill is-stretching' : 'segmented-pill-fill'}
+                  />
+                </span>
                 <button
                   type="button"
                   aria-pressed={pickerMode === 'catalog'}
                   onClick={() => handleSelectPickerMode('catalog')}
-                  className={`inline-flex items-center justify-center gap-2 min-h-[38px] rounded-full px-3 text-xs font-semibold transition-all ${
+                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] touch-target-y rounded-full px-2 sm:px-3 text-[11.5px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
                     pickerMode === 'catalog'
-                      ? 'bg-white text-[#262925] shadow-[0_1px_2px_rgba(38,41,37,0.1)]'
-                      : 'text-[#686C65] hover:text-[#262925]'
+                      ? 'text-on-surface'
+                      : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   <span className="reserve-bold items-center" data-label={`Pilih dari Rak (${books.length})`}>
                     Pilih dari Rak ({books.length})
                   </span>
@@ -819,13 +857,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                   type="button"
                   aria-pressed={pickerMode === 'manual'}
                   onClick={() => handleSelectPickerMode('manual')}
-                  className={`inline-flex items-center justify-center gap-2 min-h-[38px] rounded-full px-3 text-xs font-semibold transition-all ${
+                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] touch-target-y rounded-full px-2 sm:px-3 text-[11.5px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
                     pickerMode === 'manual'
-                      ? 'bg-white text-[#262925] shadow-[0_1px_2px_rgba(38,41,37,0.1)]'
-                      : 'text-[#686C65] hover:text-[#262925]'
+                      ? 'text-on-surface'
+                      : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  <Package className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <Package className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   <span className="reserve-bold items-center" data-label="Barang Manual">
                     Barang Manual
                   </span>
@@ -835,14 +873,14 @@ export const LoansPage: React.FC<LoansPageProps> = ({
               {pickerMode === 'catalog' ? (
                 <div className="space-y-3">
                   {books.length === 0 ? (
-                    <div className="rounded-[12px] bg-[#F2EFE8] p-4 text-center space-y-2.5">
-                      <p className="text-xs text-[#686C65]">
+                    <div className="rounded-[12px] bg-surface-container p-4 text-center space-y-2.5">
+                      <p className="text-xs text-on-surface-variant">
                         Rak buku masih kosong. Kamu tetap bisa mencatat pinjaman secara manual.
                       </p>
                       <button
                         type="button"
                         onClick={() => handleSelectPickerMode('manual')}
-                        className="btn-primary-tactile min-h-[40px] px-4 rounded-[12px] text-xs font-semibold"
+                        className="btn-primary-tactile min-h-[44px] px-5 rounded-full text-xs font-semibold"
                       >
                         Isi nama barang manual
                       </button>
@@ -851,7 +889,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                     <>
                       {/* Selected book strip */}
                       {selectedBook && (
-                        <div className="rounded-[12px] bg-[#E5F2EE] p-2.5 flex items-center justify-between gap-3">
+                        <div className="rounded-[12px] bg-primary-container p-2.5 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-10 shrink-0">
                               <BookCard
@@ -863,10 +901,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                               />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs text-[#165243] truncate">
+                              <p className="text-xs text-on-primary-container truncate">
                                 <span className="font-normal">Dipilih:</span> <span className="font-book font-semibold">{selectedBook.title}</span>
                               </p>
-                              <p className="text-[11px] text-[#363A34] truncate">
+                              <p className="text-[11px] text-on-surface-body truncate">
                                 {formatBookAuthors(selectedBook)} ·{' '}
                                 {(() => {
                                   const stock = getBookStockInfo(
@@ -886,7 +924,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                               setSelectedBookId('');
                               setItemTitle('');
                             }}
-                            className="shrink-0 min-h-[34px] px-3 rounded-[10px] bg-white text-xs font-semibold text-[#262925] hover:bg-[#ECE8DF]"
+                            className="shrink-0 min-h-[38px] touch-target px-3.5 rounded-full bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container-high"
                           >
                             Ganti
                           </button>
@@ -896,7 +934,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                       {/* Live book search */}
                       <div className="relative">
                         <Search
-                          className="w-4 h-4 text-[#686C65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                          className="w-[18px] h-[18px] text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                           strokeWidth={1.5}
                           aria-hidden="true"
                         />
@@ -909,14 +947,14 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                           }}
                           placeholder="Cari judul buku, penulis, atau ISBN..."
                           aria-label="Cari buku di rak"
-                          className="w-full min-h-[44px] pl-10 pr-10 bg-[#F2EFE8] rounded-[12px] text-sm text-[#262925] placeholder:text-[#686C65] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 transition-colors"
+                          className="w-full min-h-[48px] pl-11 pr-11 bg-surface-container border border-transparent rounded-full text-sm text-on-surface placeholder:text-on-surface-variant focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 transition-colors"
                         />
                         {bookPickerQuery && (
                           <button
                             type="button"
                             onClick={() => setBookPickerQuery('')}
                             aria-label="Hapus kata kunci buku"
-                            className="w-7 h-7 rounded-[10px] bg-white text-[#686C65] hover:text-[#262925] flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2"
+                            className="w-8 h-8 touch-target rounded-full bg-surface-container-lowest text-on-surface-variant hover:text-on-surface flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2"
                           >
                             <X className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
                           </button>
@@ -925,7 +963,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
 
                       {/* Slide count header + Show All toggle */}
                       <div className="flex items-center justify-between gap-2 px-0.5">
-                        <span className="text-xs font-medium text-[#686C65]">
+                        <span className="text-xs font-medium text-on-surface-variant">
                           {matchingCatalogBooks.length === 0
                             ? 'Tidak ada buku yang cocok'
                             : showAllPickerBooks || matchingCatalogBooks.length <= 5
@@ -939,7 +977,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                             onClick={() =>
                               setShowAllPickerBooks((prev) => !prev)
                             }
-                            className="text-xs font-semibold text-[#165243] hover:text-[#1F6F5B] px-3 py-1 rounded-[10px] bg-[#E5F2EE] hover:bg-[#D6EAE4]"
+                            className="text-xs font-semibold text-on-primary-container hover:text-primary px-3.5 py-1.5 touch-target-y rounded-full bg-primary-container hover:bg-primary-container-hover"
                           >
                             {showAllPickerBooks
                               ? 'Ringkas daftar'
@@ -950,14 +988,14 @@ export const LoansPage: React.FC<LoansPageProps> = ({
 
                       {/* Empty search fallback or book cards */}
                       {matchingCatalogBooks.length === 0 ? (
-                        <div className="rounded-[12px] bg-[#F2EFE8] p-4 text-center space-y-2.5">
-                          <p className="text-xs text-[#686C65]">
+                        <div className="rounded-[12px] bg-surface-container p-4 text-center space-y-2.5">
+                          <p className="text-xs text-on-surface-variant">
                             Buku “{bookPickerQuery.trim()}” tidak ditemukan di rak.
                           </p>
                           <button
                             type="button"
                             onClick={handleUseQueryAsManual}
-                            className="btn-primary-tactile min-h-[40px] px-4 rounded-[12px] text-xs font-semibold"
+                            className="btn-primary-tactile min-h-[44px] px-5 rounded-full text-xs font-semibold"
                           >
                             Gunakan sebagai barang manual
                           </button>
@@ -978,8 +1016,8 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                                 onClick={() => handlePickBook(book)}
                                 className={`group relative rounded-[14px] p-2.5 text-left transition-colors ${
                                   isSelected
-                                    ? 'bg-[#E5F2EE] ring-2 ring-[#1F6F5B]'
-                                    : 'bg-[#F2EFE8]/70 hover:bg-[#ECE8DF]'
+                                    ? 'bg-primary-container ring-2 ring-primary'
+                                    : 'bg-surface-container/70 hover:bg-surface-container-high'
                                 }`}
                               >
                                 <div className="relative">
@@ -992,26 +1030,34 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                                     size="sm"
                                   />
                                   {isSelected && (
-                                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#1F6F5B] text-white flex items-center justify-center">
+                                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center">
                                       <Check className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                                     </span>
                                   )}
-                                  {stock.isOutOfStock ? (
-                                    <span className="absolute top-2 left-2 rounded-[8px] bg-[#262925]/85 px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
-                                      Habis
-                                    </span>
-                                  ) : stock.borrowed > 0 ? (
-                                    <span className="absolute top-2 left-2 rounded-[8px] bg-[#F7EDD6] px-2 py-0.5 text-[10px] font-semibold text-[#7A510B] tabular-nums">
-                                      Sisa {stock.available}/{stock.total}
-                                    </span>
-                                  ) : null}
                                 </div>
                                 <div className="mt-2">
-                                  <div className="book-title book-title--reserve text-[#262925]">
+                                  <div className="book-title book-title--reserve text-on-surface">
                                     {book.title}
                                   </div>
                                   <div className="book-author mt-0.5 truncate">
                                     {formatBookAuthors(book)}
+                                  </div>
+                                  <div className="mt-1">
+                                    <span
+                                      className={`inline-flex items-center rounded-[8px] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                        stock.isOutOfStock
+                                          ? 'bg-surface-container-high text-on-surface-variant'
+                                          : stock.borrowed > 0
+                                          ? 'bg-secondary-container text-on-secondary-container'
+                                          : 'bg-primary-container text-on-primary-container'
+                                      }`}
+                                    >
+                                      {stock.isOutOfStock
+                                        ? `Habis · 0/${stock.total}`
+                                        : stock.borrowed > 0
+                                        ? `Sisa ${stock.available}/${stock.total}`
+                                        : `Tersedia ${stock.available}/${stock.total}`}
+                                    </span>
                                   </div>
                                 </div>
                               </button>
@@ -1034,8 +1080,8 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                                 onClick={() => handlePickBook(book)}
                                 className={`group relative w-[124px] shrink-0 snap-start rounded-[14px] p-2.5 text-left transition-colors ${
                                   isSelected
-                                    ? 'bg-[#E5F2EE] ring-2 ring-[#1F6F5B]'
-                                    : 'bg-[#F2EFE8]/70 hover:bg-[#ECE8DF]'
+                                    ? 'bg-primary-container ring-2 ring-primary'
+                                    : 'bg-surface-container/70 hover:bg-surface-container-high'
                                 }`}
                               >
                                 <div className="relative">
@@ -1048,26 +1094,34 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                                     size="sm"
                                   />
                                   {isSelected && (
-                                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#1F6F5B] text-white flex items-center justify-center">
+                                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center">
                                       <Check className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                                     </span>
                                   )}
-                                  {stock.isOutOfStock ? (
-                                    <span className="absolute top-2 left-2 rounded-[8px] bg-[#262925]/85 px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
-                                      Habis
-                                    </span>
-                                  ) : stock.borrowed > 0 ? (
-                                    <span className="absolute top-2 left-2 rounded-[8px] bg-[#F7EDD6] px-2 py-0.5 text-[10px] font-semibold text-[#7A510B] tabular-nums">
-                                      Sisa {stock.available}/{stock.total}
-                                    </span>
-                                  ) : null}
                                 </div>
                                 <div className="mt-2">
-                                  <div className="book-title book-title--reserve text-[#262925]">
+                                  <div className="book-title book-title--reserve text-on-surface">
                                     {book.title}
                                   </div>
                                   <div className="book-author mt-0.5 truncate">
                                     {formatBookAuthors(book)}
+                                  </div>
+                                  <div className="mt-1">
+                                    <span
+                                      className={`inline-flex items-center rounded-[8px] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                        stock.isOutOfStock
+                                          ? 'bg-surface-container-high text-on-surface-variant'
+                                          : stock.borrowed > 0
+                                          ? 'bg-secondary-container text-on-secondary-container'
+                                          : 'bg-primary-container text-on-primary-container'
+                                      }`}
+                                    >
+                                      {stock.isOutOfStock
+                                        ? `Habis · 0/${stock.total}`
+                                        : stock.borrowed > 0
+                                        ? `Sisa ${stock.available}/${stock.total}`
+                                        : `Tersedia ${stock.available}/${stock.total}`}
+                                    </span>
                                   </div>
                                 </div>
                               </button>
@@ -1082,13 +1136,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                 <div>
                   <label
                     htmlFor="loan-item-title"
-                    className="block text-xs font-medium text-[#686C65] mb-1.5"
+                    className="block text-xs font-medium text-on-surface-variant mb-1.5"
                   >
                     Nama barang / judul buku
                   </label>
                   <div className="relative">
                     <Package
-                      className="w-4 h-4 text-[#686C65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                       strokeWidth={1.5}
                       aria-hidden="true"
                     />
@@ -1098,7 +1152,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                         value={itemTitle}
                         onChange={(e) => setItemTitle(e.target.value)}
                         placeholder="Contoh: Buku Paket Matematika atau Proyektor"
-                        className="w-full min-h-[46px] pl-10 pr-4 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-sm text-[#262925] placeholder:text-[#686C65]"
+                        className="w-full min-h-[48px] pl-10 pr-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface placeholder:text-on-surface-variant"
                       />
                     </div>
                   </div>
@@ -1107,7 +1161,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                 <div>
                   <label
                     htmlFor="loan-borrower-name"
-                    className="block text-xs font-medium text-[#686C65] mb-1.5"
+                    className="block text-xs font-medium text-on-surface-variant mb-1.5"
                   >
                     Nama peminjam
                   </label>
@@ -1117,7 +1171,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                     value={borrowerName}
                     onChange={(e) => setBorrowerName(e.target.value)}
                     placeholder="Nama lengkap peminjam"
-                    className="w-full min-h-[46px] px-4 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-sm text-[#262925] placeholder:text-[#686C65]"
+                    className="w-full min-h-[48px] px-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface placeholder:text-on-surface-variant"
                   />
                 </div>
 
@@ -1126,7 +1180,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                     <div>
                       <label
                         htmlFor="loan-date"
-                        className="block text-xs font-medium text-[#686C65] mb-1.5"
+                        className="block text-xs font-medium text-on-surface-variant mb-1.5"
                       >
                         Tanggal peminjaman
                       </label>
@@ -1143,13 +1197,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                             );
                           }
                         }}
-                        className="w-full min-h-[46px] px-4 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-sm text-[#262925]"
+                        className="w-full min-h-[48px] px-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="loan-due-date"
-                        className="block text-xs font-medium text-[#686C65] mb-1.5"
+                        className="block text-xs font-medium text-on-surface-variant mb-1.5"
                       >
                         Tanggal pengembalian
                       </label>
@@ -1158,13 +1212,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                         type="date"
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
-                        className="w-full min-h-[46px] px-4 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-sm text-[#262925]"
+                        className="w-full min-h-[48px] px-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface"
                       />
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-[#686C65]">
+                    <span className="text-xs font-medium text-on-surface-variant">
                       Durasi cepat:
                     </span>
                     {QUICK_DURATIONS.map((days) => {
@@ -1177,10 +1231,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                           onClick={() =>
                             setDueDate(addDaysToDateString(loanDate, days))
                           }
-                          className={`min-h-[34px] px-3.5 rounded-full text-xs font-semibold transition-colors ${
+                          className={`min-h-[38px] touch-target-y px-4 rounded-full text-xs font-semibold transition-colors ${
                             selected
-                              ? 'bg-[#1F6F5B] text-white'
-                              : 'bg-[#F2EFE8] text-[#262925] hover:bg-[#E7E2D7]'
+                              ? 'bg-primary text-on-primary'
+                              : 'bg-surface-container text-on-surface hover:bg-surface-container-highest'
                           }`}
                         >
                           <span className="reserve-bold items-center" data-label={`+${days} hari`}>
@@ -1195,7 +1249,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                 <div>
                   <label
                     htmlFor="loan-notes"
-                    className="block text-xs font-medium text-[#686C65] mb-1.5"
+                    className="block text-xs font-medium text-on-surface-variant mb-1.5"
                   >
                     Catatan (opsional)
                   </label>
@@ -1205,28 +1259,28 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Kondisi barang atau keterangan tambahan"
-                    className="w-full min-h-[46px] px-4 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-sm text-[#262925] placeholder:text-[#686C65]"
+                    className="w-full min-h-[48px] px-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface placeholder:text-on-surface-variant"
                   />
                 </div>
 
                 {formError && (
-                  <div role="alert" className="rounded-[12px] bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#B3261E]">
+                  <div role="alert" className="rounded-[12px] bg-error-container px-4 py-3 text-xs font-medium text-error">
                     {formError}
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-[#ECE7DD] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                <div className="pt-3 border-t border-outline-variant flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowForm(false)}
-                    className="min-h-[44px] w-full sm:w-auto px-5 rounded-[12px] bg-[#F2EFE8] text-sm font-semibold text-[#262925] hover:bg-[#E7E2D7]"
+                    className="min-h-[48px] w-full sm:w-auto px-5 rounded-full bg-surface-container text-sm font-semibold text-on-surface hover:bg-surface-container-highest"
                   >
                     Batal
                   </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="btn-primary-tactile min-h-[44px] w-full sm:w-auto px-6 rounded-[12px] text-sm font-semibold disabled:opacity-60"
+                  className="btn-primary-tactile min-h-[48px] w-full sm:w-auto px-6 rounded-full text-sm font-semibold disabled:opacity-[0.38]"
                 >
                   {submitting ? 'Menyimpan...' : 'Simpan pinjaman'}
                 </button>
@@ -1234,7 +1288,9 @@ export const LoansPage: React.FC<LoansPageProps> = ({
             </form>
           </div>
         </div>
-      )}
+        );
+        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+      })()}
     </div>
   );
 };

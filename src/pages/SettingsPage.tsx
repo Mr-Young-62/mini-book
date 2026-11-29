@@ -316,8 +316,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   ];
 
   const inputClass =
-    'w-full min-h-[44px] px-3.5 py-2.5 bg-[#F2EFE8] rounded-[12px] text-sm text-[#262925] placeholder-[#686C65] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 transition-colors';
-  const labelClass = 'block text-xs font-semibold text-[#686C65] mb-1.5';
+    'w-full min-h-[48px] px-4 py-2.5 bg-surface-container border border-transparent rounded-[14px] text-sm text-on-surface placeholder-on-surface-variant focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 transition-colors';
+  const labelClass = 'block text-xs font-semibold text-on-surface-variant mb-1.5';
 
   return (
     <div className="max-w-5xl space-y-6 pb-8">
@@ -327,69 +327,40 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <h1 className="page-title">
             Pengaturan
           </h1>
-          <p className="mt-1 text-[13px] sm:text-[15px] leading-[1.55] text-[#686C65]">
+          <p className="mt-1 text-[13px] sm:text-[15px] leading-[1.55] text-on-surface-variant">
             Kelola identitas perpustakaan, sinkronisasi cloud, hak akses tim, dan pembaruan perangkat.
           </p>
         </div>
 
-        <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(38,41,37,0.04)] grid grid-cols-1 sm:grid-cols-3 gap-px bg-[#ECE7DD]">
-          <div className="flex items-center gap-3 bg-white px-4 py-3.5">
-            <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] ${
-                isSupabaseConfigured
-                  ? 'bg-[#E5F2EE] text-[#1F6F5B]'
-                  : 'bg-[#F2EFE8] text-[#686C65]'
-              }`}
-              aria-hidden="true"
-            >
+        <div className="rounded-[14px] bg-surface-container px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-on-surface-body">
+          <div className="inline-flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary-container text-primary shrink-0">
               {isSupabaseConfigured ? (
-                <Cloud className="h-4 w-4" strokeWidth={1.5} />
+                <Cloud className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
               ) : (
-                <HardDrive className="h-4 w-4" strokeWidth={1.5} />
+                <HardDrive className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
               )}
             </span>
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#737770]">
-                Mode penyimpanan
-              </div>
-              <div className="truncate text-xs font-semibold text-[#262925]">
-                {isSupabaseConfigured ? 'Cloud Supabase' : 'Penyimpanan Lokal'}
-              </div>
-            </div>
+            <span className="text-on-surface-subtle">Penyimpanan:</span>
+            <span className="font-semibold text-on-surface">
+              {isSupabaseConfigured ? 'Cloud Supabase' : 'Lokal'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-3 bg-white px-4 py-3.5">
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#E5F2EE] text-[#1F6F5B]"
-              aria-hidden="true"
-            >
-              <Users className="h-4 w-4" strokeWidth={1.5} />
+          <div className="inline-flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-tertiary-container text-tertiary shrink-0">
+              <Users className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#737770]">
-                Peran aktif
-              </div>
-              <div className="truncate text-xs font-semibold text-[#262925]">
-                {roleLabel[userRole]}
-              </div>
-            </div>
+            <span className="text-on-surface-subtle">Peran:</span>
+            <span className="font-semibold text-on-surface">{roleLabel[userRole]}</span>
           </div>
 
-          <div className="flex items-center gap-3 bg-white px-4 py-3.5">
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#F2EFE8] text-[#262925]"
-              aria-hidden="true"
-            >
-              <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+          <div className="inline-flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-sky-container text-sky shrink-0">
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#737770]">
-                Versi terpasang
-              </div>
-              <div className="truncate text-xs font-semibold tabular-nums text-[#262925]">
-                v{updater.currentVersion}
-              </div>
-            </div>
+            <span className="text-on-surface-subtle">Versi:</span>
+            <span className="font-semibold tabular-nums text-on-surface">v{updater.currentVersion}</span>
           </div>
         </div>
       </header>
@@ -397,7 +368,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {saveSuccess && (
         <div
           role="status"
-          className="rounded-[18px] bg-[#E5F2EE] px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#165243]"
+          className="rounded-[18px] bg-primary-container px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-on-primary-container"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <span>{saveSuccessMessage}</span>
@@ -407,7 +378,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-[18px] bg-[#FDECEC] px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#B3261E]"
+          className="rounded-[18px] bg-error-container px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-error"
         >
           <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <span>{errorMessage}</span>
@@ -418,17 +389,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-5 items-start">
         <nav
           aria-label="Bagian pengaturan"
-          className="hidden lg:flex flex-col gap-0.5 sticky top-16 rounded-[18px] bg-white shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-1.5"
+          className="hidden lg:flex flex-col gap-0.5 sticky top-16 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-1.5"
         >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="rounded-[12px] px-3 py-2.5 text-xs font-semibold text-[#686C65] hover:bg-[#F2EFE8] hover:text-[#165243] transition-colors"
+              className="rounded-[12px] px-3 py-2.5 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-primary-container transition-colors"
             >
               <span className="reserve-bold" data-label={link.label}>
                 {link.label}
               </span>
+            </a>
+          ))}
+        </nav>
+
+        <nav
+          aria-label="Navigasi cepat pengaturan"
+          className="flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1"
+        >
+          {navLinks.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="shrink-0 touch-target-y rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(38,41,37,0.05)] px-3.5 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface whitespace-nowrap"
+            >
+              {link.label}
             </a>
           ))}
         </nav>
@@ -439,23 +425,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {/* 1. Library Profile */}
             <section
               id="profil"
-              className="scroll-mt-20 bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-[#ECE7DD]"
+              className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
-              <div className="flex items-start gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-                <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#E5F2EE] text-[#1F6F5B]"
-                  aria-hidden="true"
-                >
-                  <Building className="w-4 h-4" strokeWidth={1.5} />
-                </span>
-                <div>
-                  <h2 className="text-[16px] font-semibold text-[#262925]">
-                    Profil perpustakaan
-                  </h2>
-                  <p className="text-xs text-[#737770] mt-0.5">
-                    Identitas ini ditampilkan pada Beranda dan header laporan cetak.
-                  </p>
-                </div>
+              <div className="px-4 py-3.5 sm:px-5 sm:py-4">
+                <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                  <Building className="w-4 h-4 text-primary shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                  <span>Profil perpustakaan</span>
+                </h2>
+                <p className="text-xs text-on-surface-subtle mt-0.5">
+                  Identitas ini ditampilkan pada Beranda dan header laporan cetak.
+                </p>
               </div>
 
               <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -552,31 +531,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {/* 2. Database Connection */}
             <section
               id="koneksi"
-              className="scroll-mt-20 bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-[#ECE7DD]"
+              className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-                <div className="flex items-start gap-3">
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#E5F2EE] text-[#1F6F5B]"
-                    aria-hidden="true"
-                  >
-                    <Database className="w-4 h-4" strokeWidth={1.5} />
-                  </span>
-                  <div>
-                    <h2 className="text-[16px] font-semibold text-[#262925]">
-                      Koneksi database Supabase
-                    </h2>
-                    <p className="text-xs text-[#737770] mt-0.5">
-                      Sinkronkan katalog buku, sampul, pinjaman, dan akun lintas perangkat.
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                    <Database className="w-4 h-4 text-sky shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                    <span>Koneksi database Supabase</span>
+                  </h2>
+                  <p className="text-xs text-on-surface-subtle mt-0.5">
+                    Sinkronkan katalog buku, sampul, pinjaman, dan akun lintas perangkat.
+                  </p>
                 </div>
 
                 <span
                   className={`px-2.5 py-1 rounded-[10px] text-[11px] font-semibold ${
                     isSupabaseConfigured
-                      ? 'bg-[#E5F2EE] text-[#165243]'
-                      : 'bg-[#F2EFE8] text-[#686C65]'
+                      ? 'bg-primary-container text-on-primary-container'
+                      : 'bg-surface-container text-on-surface-variant'
                   }`}
                 >
                   {isSupabaseConfigured ? 'Terhubung ke Cloud' : 'Mode Lokal'}
@@ -623,7 +595,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             ? 'Sembunyikan kunci Supabase'
                             : 'Tampilkan kunci Supabase'
                         }
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[#686C65] hover:bg-white hover:text-[#262925]"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 touch-target items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-lowest hover:text-on-surface"
                       >
                         {showSupabaseKey ? (
                           <EyeOff className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
@@ -638,16 +610,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {pendingHostConfirm && (
                   <div
                     role="alert"
-                    className="rounded-[12px] bg-[#F7EAE4] p-3.5 space-y-2.5"
+                    className="rounded-[12px] bg-warning-container p-3.5 space-y-2.5"
                   >
-                    <p className="text-xs font-medium text-[#9E4028]">
+                    <p className="text-xs font-medium text-on-warning-container">
                       Koneksi akan diarahkan ke host <span className="font-mono font-semibold">{pendingHostConfirm}</span>. Pastikan host tersebut milik proyek Supabase yang tepercaya.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void executeSave(true)}
-                        className="min-h-[38px] rounded-[12px] bg-[#B9543A] px-3.5 text-xs font-semibold text-white hover:bg-[#9E4028]"
+                        className="min-h-[44px] touch-target-y rounded-full bg-warning px-4 text-xs font-semibold text-on-primary hover:bg-warning-hover"
                       >
                         Ya, arahkan ke host baru
                       </button>
@@ -657,7 +629,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           setPendingHostConfirm(null);
                           setErrorMessage('Perubahan koneksi Supabase dibatalkan.');
                         }}
-                        className="min-h-[38px] rounded-[12px] bg-white px-3.5 text-xs font-semibold text-[#262925] hover:bg-[#ECE8DF]"
+                        className="min-h-[44px] touch-target-y rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
                       >
                         Batal
                       </button>
@@ -667,9 +639,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 text-xs">
-                <div className="text-[#737770]">
+                <div className="text-on-surface-subtle">
                   Migrasi skema tersedia di{' '}
-                  <code className="font-mono font-semibold text-[#262925]">
+                  <code className="font-mono font-semibold text-on-surface">
                     supabase/migrations/
                   </code>
                 </div>
@@ -678,7 +650,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmingReset(true)}
-                    className="text-xs font-semibold text-[#B3261E] hover:text-[#8E1D17]"
+                    className="min-h-[38px] rounded-full px-3 text-xs font-semibold text-error hover:bg-error-container/50 hover:text-error-hover touch-target-y"
                   >
                     Putuskan & pakai mode lokal
                   </button>
@@ -688,23 +660,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {confirmingReset && (
                 <div
                   role="alert"
-                  className="bg-[#FDECEC] px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3"
+                  className="bg-error-container px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3"
                 >
-                  <span className="text-xs font-medium text-[#B3261E]">
+                  <span className="text-xs font-medium text-error">
                     Putuskan koneksi cloud dan gunakan data lokal perangkat ini?
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setConfirmingReset(false)}
-                      className="min-h-[36px] rounded-[12px] bg-white px-3 text-xs font-semibold text-[#262925] hover:bg-[#ECE8DF]"
+                      className="min-h-[42px] touch-target-y rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
                     >
                       Batal
                     </button>
                     <button
                       type="button"
                       onClick={handleConfirmResetToSandbox}
-                      className="min-h-[36px] rounded-[12px] bg-[#B3261E] px-3 text-xs font-semibold text-white hover:bg-[#8E1D17]"
+                      className="min-h-[42px] touch-target-y rounded-full bg-error px-4 text-xs font-semibold text-on-primary hover:bg-error-hover"
                     >
                       Ya, putuskan
                     </button>
@@ -714,14 +686,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </section>
 
             {/* Primary Save Bar */}
-            <div className="bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-[#737770]">
+            <div className="bg-surface-container-low border border-outline-variant/80 rounded-[18px] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-on-surface-subtle">
                 Simpan perubahan profil perpustakaan dan koneksi database secara bersamaan.
               </p>
               <button
                 type="submit"
                 disabled={savingSettings}
-                className="btn-primary-tactile inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-5 text-sm font-semibold rounded-[12px] disabled:opacity-60 shrink-0"
+                className="btn-primary-tactile inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 px-6 text-sm font-semibold rounded-full disabled:opacity-[0.38] shrink-0"
               >
                 <Save className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                 <span>{savingSettings ? 'Menyimpan...' : 'Simpan pengaturan'}</span>
@@ -733,28 +705,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {canManageRoles && (
             <section
               id="akses"
-              className="scroll-mt-20 rounded-[18px] bg-white shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-[#ECE7DD]"
+              className="scroll-mt-20 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-                <div className="flex items-start gap-3">
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#E5F2EE] text-[#1F6F5B]"
-                    aria-hidden="true"
-                  >
-                    <Users className="h-4 w-4" strokeWidth={1.5} />
-                  </span>
-                  <div>
-                    <h2 className="text-[16px] font-semibold text-[#262925]">
-                      Peran & permintaan akses
-                    </h2>
-                    <p className="text-xs text-[#737770] mt-0.5">
-                      Atur izin anggota. Perubahan peran diproses langsung melalui server.
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                    <Users className="h-4 w-4 text-tertiary shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                    <span>Peran & permintaan akses</span>
+                  </h2>
+                  <p className="text-xs text-on-surface-subtle mt-0.5">
+                    Atur izin anggota. Perubahan peran diproses langsung melalui server.
+                  </p>
                 </div>
 
                 {accessRequests.length > 0 && (
-                  <span className="rounded-[10px] bg-[#F7EAE4] px-2.5 py-1 text-[11px] font-semibold text-[#9E4028]">
+                  <span className="rounded-[10px] bg-warning-container px-2.5 py-1 text-[11px] font-semibold text-on-warning-container">
                     {accessRequests.length} permintaan baru
                   </span>
                 )}
@@ -763,7 +728,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {roleError && (
                 <p
                   role="alert"
-                  className="bg-[#FDECEC] px-4 py-3 sm:px-5 text-xs font-medium text-[#B3261E]"
+                  className="bg-error-container px-4 py-3 sm:px-5 text-xs font-medium text-error"
                 >
                   {roleError}
                 </p>
@@ -771,15 +736,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {roleNotice && (
                 <p
                   role="status"
-                  className="bg-[#E5F2EE] px-4 py-3 sm:px-5 text-xs font-medium text-[#165243]"
+                  className="bg-primary-container px-4 py-3 sm:px-5 text-xs font-medium text-on-primary-container"
                 >
                   {roleNotice}
                 </p>
               )}
 
               {accessRequests.length > 0 && (
-                <div className="divide-y divide-[#ECE7DD]">
-                  <div className="px-4 py-2.5 sm:px-5 text-xs font-semibold text-[#686C65]">
+                <div className="divide-y divide-outline-variant">
+                  <div className="px-4 py-2.5 sm:px-5 text-xs font-semibold text-on-surface-variant">
                     Permintaan akses menunggu
                   </div>
                   {accessRequests.map((request) => (
@@ -788,15 +753,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#262925]">
+                        <p className="text-xs font-semibold text-on-surface">
                           {request.full_name}
                         </p>
-                        <p className="text-[11px] text-[#686C65]">
+                        <p className="text-[11px] text-on-surface-variant">
                           {request.email} ·{' '}
                           {new Date(request.requested_at).toLocaleString('id-ID')}
                         </p>
                       </div>
-                      <span className="rounded-[10px] bg-[#F7EAE4] px-2.5 py-1 text-[11px] font-semibold text-[#9E4028]">
+                      <span className="rounded-[10px] bg-warning-container px-2.5 py-1 text-[11px] font-semibold text-on-warning-container">
                         {request.status}
                       </span>
                     </div>
@@ -804,14 +769,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               )}
 
-              <div className="divide-y divide-[#ECE7DD]">
-                <div className="px-4 py-2.5 sm:px-5 text-xs font-semibold text-[#686C65]">
+              <div className="divide-y divide-outline-variant">
+                <div className="px-4 py-2.5 sm:px-5 text-xs font-semibold text-on-surface-variant">
                   Daftar akun & peran
                 </div>
                 {roleLoading ? (
-                  <div className="h-14 bg-white animate-pulse" />
+                  <div className="h-14 bg-surface-container-lowest animate-pulse" />
                 ) : roleAssignments.length === 0 ? (
-                  <p className="px-4 py-3.5 sm:px-5 text-xs text-[#737770]">
+                  <p className="px-4 py-3.5 sm:px-5 text-xs text-on-surface-subtle">
                     {isSupabaseConfigured
                       ? 'Belum ada profil pengguna yang terdaftar.'
                       : 'Manajemen peran aktif setelah koneksi cloud Supabase terhubung.'}
@@ -829,22 +794,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#E5F2EE] text-xs font-semibold text-[#165243]"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tertiary-container text-xs font-semibold text-on-tertiary-container"
                             aria-hidden="true"
                           >
                             {getInitials(assignment.full_name, assignment.email)}
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-[#262925]">
+                            <p className="truncate text-xs font-semibold text-on-surface">
                               {assignment.full_name}
                             </p>
-                            <p className="truncate text-[11px] text-[#686C65]">
+                            <p className="truncate text-[11px] text-on-surface-variant">
                               {assignment.email}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
                           <select
                             aria-label={`Peran ${assignment.email}`}
                             value={selectedRole}
@@ -855,7 +820,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                   .value as UserRole,
                               }))
                             }
-                            className="min-h-[38px] rounded-[12px] bg-[#F2EFE8] px-3 py-1.5 text-xs font-medium text-[#262925] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25"
+                            className="flex-1 sm:flex-initial min-w-0 min-h-[44px] rounded-[14px] bg-surface-container border border-transparent px-3.5 py-2 text-xs font-medium text-on-surface focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25"
                           >
                             {(
                               [
@@ -881,7 +846,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               roleBusyUserId === assignment.user_id ||
                               selectedRole === assignment.role_name
                             }
-                            className="btn-primary-tactile min-h-[38px] rounded-[12px] px-3.5 text-xs font-semibold disabled:opacity-50"
+                            className="btn-primary-tactile min-h-[44px] touch-target-y rounded-full px-4 text-xs font-semibold disabled:opacity-[0.38]"
                           >
                             {roleBusyUserId === assignment.user_id
                               ? 'Menyimpan...'
@@ -899,41 +864,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {/* 4. System Updates & Device Notifications */}
           <section
             id="sistem"
-            className="scroll-mt-20 bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-[#ECE7DD]"
+            className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] overflow-hidden divide-y divide-outline-variant"
           >
             {/* App Updates Header */}
-            <div className="flex items-start gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#F2EFE8] text-[#262925]"
-                aria-hidden="true"
-              >
-                <RefreshCw className="w-4 h-4" strokeWidth={1.5} />
-              </span>
-              <div>
-                <h2 className="text-[16px] font-semibold text-[#262925]">
-                  Pembaruan aplikasi
-                </h2>
-                <p className="text-xs text-[#737770] mt-0.5">
-                  Informasi rilis yang terpasang dan pemeriksaan versi terbaru.
-                </p>
-              </div>
+            <div className="px-4 py-3.5 sm:px-5 sm:py-4">
+              <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                <RefreshCw className="w-4 h-4 text-peach shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                <span>Pembaruan aplikasi</span>
+              </h2>
+              <p className="text-xs text-on-surface-subtle mt-0.5">
+                Informasi rilis yang terpasang dan pemeriksaan versi terbaru.
+              </p>
             </div>
 
             {/* Version Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#ECE7DD]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-outline-variant">
               <div className="px-4 py-3 sm:px-5">
-                <span className="block text-[11px] font-medium text-[#737770]">
+                <span className="block text-[11px] font-medium text-on-surface-subtle">
                   Versi terpasang
                 </span>
-                <div className="mt-0.5 text-xs font-semibold tabular-nums text-[#262925]">
+                <div className="mt-0.5 text-xs font-semibold tabular-nums text-on-surface">
                   {updater.currentVersion} ({updater.currentVersionCode || 'local'})
                 </div>
               </div>
               <div className="px-4 py-3 sm:px-5">
-                <span className="block text-[11px] font-medium text-[#737770]">
+                <span className="block text-[11px] font-medium text-on-surface-subtle">
                   Versi terbaru
                 </span>
-                <div className="mt-0.5 text-xs font-semibold tabular-nums text-[#262925]">
+                <div className="mt-0.5 text-xs font-semibold tabular-nums text-on-surface">
                   {updater.platform === 'desktop'
                     ? updater.desktop.version || '-'
                     : updater.manifest
@@ -948,7 +906,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {updater.platform === 'desktop' &&
                 updater.desktop.available &&
                 updater.desktop.version && (
-                  <div className="rounded-[12px] bg-[#E5F2EE] p-3 space-y-1 text-xs text-[#165243]">
+                  <div className="rounded-[12px] bg-primary-container p-3 space-y-1 text-xs text-on-primary-container">
                     <div className="font-semibold">
                       Pembaruan v{updater.desktop.version} tersedia
                     </div>
@@ -963,14 +921,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {updater.platform === 'desktop' &&
                 !updater.desktop.available &&
                 updater.desktop.manualStatus === 'up_to_date' && (
-                  <p className="text-xs font-medium text-[#165243]">
+                  <p className="text-xs font-medium text-on-primary-container">
                     Anda sudah menggunakan versi terbaru.
                   </p>
                 )}
               {updater.platform === 'desktop' &&
                 updater.desktop.manualStatus === 'error' &&
                 updater.desktop.error && (
-                  <p className="text-xs font-medium text-[#9E4028]">
+                  <p className="text-xs font-medium text-on-warning-container">
                     Tidak dapat memeriksa pembaruan: {updater.desktop.error}
                   </p>
                 )}
@@ -978,7 +936,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {updater.platform !== 'desktop' &&
                 updater.status === 'available' &&
                 updater.manifest && (
-                  <div className="rounded-[12px] bg-[#E5F2EE] p-3 space-y-1 text-xs text-[#165243]">
+                  <div className="rounded-[12px] bg-primary-container p-3 space-y-1 text-xs text-on-primary-container">
                     <div className="font-semibold">
                       Pembaruan v{updater.manifest.version} tersedia
                     </div>
@@ -989,19 +947,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               {updater.platform !== 'desktop' &&
                 updater.status === 'up_to_date' && (
-                  <p className="text-xs font-medium text-[#165243]">
+                  <p className="text-xs font-medium text-on-primary-container">
                     Anda sudah menggunakan versi terbaru.
                   </p>
                 )}
               {updater.platform !== 'desktop' &&
                 updater.status === 'unavailable' && (
-                  <p className="text-xs font-medium text-[#9E4028]">
+                  <p className="text-xs font-medium text-on-warning-container">
                     Tidak dapat memeriksa pembaruan. Periksa koneksi internet.
                   </p>
                 )}
               {updater.platform !== 'desktop' &&
                 updater.status === 'disabled' && (
-                  <p className="text-xs text-[#737770]">
+                  <p className="text-xs text-on-surface-subtle">
                     {updater.platform === 'android'
                       ? 'Pemeriksaan pembaruan hanya aktif pada build rilis Android.'
                       : 'Pemeriksaan pembaruan tersedia di build Android dan desktop.'}
@@ -1012,7 +970,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={() => void updater.checkManually()}
                 disabled={updater.checking}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-[12px] bg-[#F2EFE8] px-4 text-xs font-semibold text-[#262925] hover:bg-[#E7E2D7] disabled:opacity-50"
+                className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${updater.checking ? 'animate-spin' : ''}`}
@@ -1031,11 +989,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <BellRing
-                      className="w-4 h-4 text-[#1F6F5B]"
+                      className="w-4 h-4 text-primary"
                       strokeWidth={1.5}
                       aria-hidden="true"
                     />
-                    <h3 className="text-sm font-semibold text-[#262925]">
+                    <h3 className="text-sm font-semibold text-on-surface">
                       Notifikasi pembaruan (Web / iOS)
                     </h3>
                   </div>
@@ -1043,20 +1001,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <span
                     className={`rounded-[10px] px-2.5 py-1 text-[11px] font-semibold ${
                       pushSubscribed
-                        ? 'bg-[#E5F2EE] text-[#165243]'
-                        : 'bg-[#F2EFE8] text-[#686C65]'
+                        ? 'bg-primary-container text-on-primary-container'
+                        : 'bg-surface-container text-on-surface-variant'
                     }`}
                   >
                     {pushSubscribed ? 'Aktif' : 'Nonaktif'}
                   </span>
                 </div>
 
-                <p className="text-xs text-[#737770]">
+                <p className="text-xs text-on-surface-subtle">
                   Dapatkan pemberitahuan saat versi baru aplikasi tersedia di perangkat ini.
                 </p>
 
                 {iosBrowserHint && (
-                  <p className="rounded-[12px] bg-[#F7EAE4] p-3 text-xs text-[#9E4028]">
+                  <p className="rounded-[12px] bg-warning-container p-3 text-xs text-on-warning-container">
                     iOS hanya mengirim notifikasi ke aplikasi yang terpasang di Layar Utama. Di Safari, pilih <strong>Bagikan</strong> lalu{' '}
                     <strong>Tambahkan ke Layar Utama</strong>, kemudian aktifkan dari sana.
                   </p>
@@ -1065,7 +1023,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {pushError && (
                   <p
                     role="alert"
-                    className="rounded-[12px] bg-[#FDECEC] p-3 text-xs font-medium text-[#B3261E]"
+                    className="rounded-[12px] bg-error-container p-3 text-xs font-medium text-error"
                   >
                     {pushError}
                   </p>
@@ -1077,7 +1035,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       type="button"
                       onClick={() => void handleDisablePush()}
                       disabled={pushBusy}
-                      className="inline-flex min-h-[40px] items-center gap-2 rounded-[12px] bg-[#F2EFE8] px-4 text-xs font-semibold text-[#262925] hover:bg-[#E7E2D7] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
                     >
                       <span>
                         {pushBusy ? 'Memproses...' : 'Nonaktifkan notifikasi'}
@@ -1088,7 +1046,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       type="button"
                       onClick={() => void handleEnablePush()}
                       disabled={pushBusy}
-                      className="btn-primary-tactile inline-flex min-h-[40px] items-center gap-2 rounded-[12px] px-4 text-xs font-semibold disabled:opacity-50"
+                      className="btn-primary-tactile inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-[0.38]"
                     >
                       <BellRing className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                       <span>

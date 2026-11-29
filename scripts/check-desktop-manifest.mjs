@@ -1,3 +1,12 @@
+#!/usr/bin/env node
+// MeelieFont desktop updater: smoke test for generate-desktop-manifest.mjs.
+//
+// Creates temporary mock Windows and macOS installer + signature artifacts,
+// invokes scripts/generate-desktop-manifest.mjs, and asserts the output JSON shape.
+//
+// Usage:
+//   node scripts/check-desktop-manifest.mjs
+
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

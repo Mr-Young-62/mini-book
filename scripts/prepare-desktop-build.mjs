@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prepare src-tauri for a tagged desktop build (Tahap F).
+// MeelieFont desktop builder: prepare src-tauri configuration for a tagged release build.
 //
 // 1. Writes the release version (from the git tag) into tauri.conf.json and
 //    Cargo.toml so the updater compares real versions (stale 1.0.0 would make

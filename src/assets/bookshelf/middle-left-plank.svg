@@ -1,0 +1,14 @@
+<svg width="300" height="39" viewBox="0 327 300 39" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3087_491)">
+<rect x="64" y="327" width="81" height="39" fill="#B57A4B"/>
+<rect x="144" y="327" width="156" height="39" fill="#D69F6B"/>
+<line x1="87.5" y1="327" x2="87.5" y2="366" stroke="#916746"/>
+<line x1="122" y1="327" x2="122" y2="366" stroke="#916746"/>
+<rect opacity="0.53" x="144" y="327" width="11" height="39" fill="#623B26"/>
+</g>
+<defs>
+<clipPath id="clip0_3087_491">
+<rect y="327" width="300" height="39" fill="white"/>
+</clipPath>
+</defs>
+</svg>

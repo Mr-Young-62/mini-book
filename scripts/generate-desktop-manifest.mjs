@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Assemble the Tauri v2 updater manifest (desktop/latest.json) from signed
-// artifacts produced by the Windows and macOS build jobs (Tahap F).
+// MeelieFont desktop updater: assemble desktop/latest.json for Tauri v2.
+//
+// Builds the Tauri updater v2 manifest from signed Windows and macOS artifacts
+// produced by .github/workflows/desktop-release.yml.
 //
 // Manifest shape (Tauri updater v2):
 //   { version, notes, pub_date, platforms: { "<target>": { signature, url } } }

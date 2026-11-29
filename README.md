@@ -1,9 +1,9 @@
-# MeelieFont — Digital Library Management System
-### Supabase Edition · Web & Android (Capacitor)
+# MeelieFont - Digital Library Management System
+### Supabase Edition · Web, Desktop (Tauri) & Android (Capacitor)
 
-MeelieFont is a lightweight library management system for schools, community libraries, research labs, and personal collections. It scans ISBN barcodes with a device camera or webcam, fetches book metadata from public APIs, and manages a bibliographic catalog of titles.
+MeelieFont is a lightweight library management system for schools, community libraries, research labs, and personal collections. It scans ISBN barcodes with a device camera or webcam, fetches book metadata from public APIs, and manages a bibliographic catalog and active loans.
 
-> Audit progress, verification results, and the deployment checklist are tracked in [PROGRESS.md](./PROGRESS.md).
+> Quick links: [PROGRESS.md](./docs/reports/PROGRESS.md) · [DESIGN.md](./DESIGN.md) · [docs/README.md](./docs/README.md) · [scripts/README.md](./scripts/README.md)
 
 ---
 
@@ -11,37 +11,37 @@ MeelieFont is a lightweight library management system for schools, community lib
 
 ```text
 mini-book/
+├── docs/
+│   ├── architecture/          # System & updater design docs (READOWL-ARCHITECTURE, READOWL-UPDATER-PLAN)
+│   ├── reports/               # Progress, security remediation, and audit reports
+│   ├── design-sources/        # Raw Figma SVG exports (bookshelf 9-slice & 2D illustrations)
+│   └── assets/                # Reference screenshots
+├── scripts/                   # CI/CD release, manifest signing, and service diagnostic scripts
 ├── src/
+│   ├── assets/
+│   │   ├── bookshelf/         # Normalized 9-slice wooden bookshelf SVG tiles
+│   │   └── *.svg / *.png      # Brand mark and 2D library illustrations
 │   ├── components/
-│   │   └── scanner/         # ZXing camera scanner with targeting laser & beep
-│   ├── layouts/             # MainLayout with Top Bar Contract & Role switcher
-│   ├── pages/               # Dashboard, Bookshelf, Scanner, Reports, Settings
-│   ├── services/
-│   │   ├── isbnValidator.ts  # ISBN-10/13 checksum algorithms & normalization
-│   │   ├── metadataService.ts# Metadata lookup via book-metadata Edge Function (single pipeline)
-│   │   └── libraryService.ts # Local fallback and Supabase-backed library workflows
-│   ├── lib/
-│   │   └── supabase.ts      # Supabase client and runtime configuration
-│   └── types/               # Bibliographic types and app roles
+│   │   ├── scanner/           # ZXing camera scanner with targeting laser & audio feedback
+│   │   ├── updater/           # In-app update banners and release dialog
+│   │   ├── BookCard.tsx       # 3-tone hardcover book renderer
+│   │   ├── LibraryIllustrations.tsx # Empty-state & accent 2D illustration components
+│   │   └── WoodenBookshelf.tsx# Responsive 9-tile wooden bookcase shelf view
+│   ├── layouts/               # MainLayout with desktop sidebar & M3 mobile floating dock
+│   ├── pages/                 # Dashboard, Bookshelf, Loans, Scanner, Reports, Settings, Auth
+│   ├── services/              # ISBN validation, Edge Function metadata lookup, catalog, loans, updates
+│   ├── lib/                   # Supabase client, M3 category color swatches, stock & role helpers
+│   └── types/                 # Bibliographic, loan, updater, and role TypeScript types
 ├── supabase/
-│   ├── migrations/
-│   │   ├── 20261102000000_initial_schema.sql    # Normalized PostgreSQL schema & RLS
-│   │   ├── 20261102000001_functions.sql         # Historical procedures retained for migration history
-│   │   ├── 20261104000000_circulation_logic.sql # Historical catalog and circulation procedures
-│   │   ├── 20261104190500_disable_circulation.sql # Disables circulation operations and preserves history
-│   │   ├── 20261119000100_remove_physical_copies.sql # Drops copy/circulation data model, adds add_book_atomic RPC
-│   │   ├── 20261119000200_remove_members.sql # Drops patron records and membership enums
-│   │   ├── 20261119000300_update_book_atomic.sql # Historical book edit RPC
-│   │   ├── 20261119000400_auth_registration.sql # Profile and registration role on signup
-│   │   ├── 20261119000500_profile_access_policies.sql # Own-profile/role RLS
-│   │   ├── 20261119000600_private_user_catalogs.sql # Per-user book ownership and RLS
-│   │   └── 20261119000700_auth_role_repair.sql # Role lookup repair, access requests, role management
-│   ├── functions/           # Edge Functions for ISBN metadata and Web Push release notices
-│   ├── seed.sql             # Development role and settings seeds
-│   └── config.toml          # Local Supabase CLI configuration
-├── src-tauri/               # Desktop wrapper configuration (no package build script yet)
-├── capacitor.config.ts      # Capacitor Android & iOS configuration
-└── package.json             # Web scripts and dependencies
+│   ├── migrations/            # Schema, RLS policies, private catalogs, loans, and push subscriptions
+│   ├── functions/             # Edge Functions for ISBN metadata and Web Push release notices
+│   ├── seed.sql               # Development role and settings seeds
+│   └── config.toml            # Local Supabase CLI configuration
+├── src-tauri/                 # Tauri v2 desktop wrapper configuration
+├── android/                   # Capacitor Android project
+├── DESIGN.md                  # Visual design system, M3 Expressive Botanical palette & motion spec
+├── capacitor.config.ts        # Capacitor Android & iOS configuration
+└── package.json               # Web scripts and dependencies
 ```
 
 ---
@@ -186,7 +186,7 @@ iOS forbids apps from installing executables, so iOS uses the web app instead: o
 
 **Release version identity.** `versionName` comes from the tag (`v1.2.3` → `1.2.3`). `versionCode` is computed deterministically as `MAJOR*1000000 + MINOR*1000 + PATCH` (`v1.2.3` → `1002003`) by `scripts/version-utils.mjs`, replacing the old `GITHUB_RUN_NUMBER` scheme, which was not monotonic when an old tag's workflow was re-run. MINOR and PATCH must be 0–999, pre-release suffixes (`v1.2.3-rc.1`) are rejected, and the workflow refuses to publish a `latest.json` whose `versionCode` is not strictly greater than the currently published one. The same computed values are injected into the web bundle as `VITE_APP_VERSION` / `VITE_APP_VERSION_CODE`, so the app can compare its own installed version against the manifest at runtime. CI also injects `VITE_UPDATE_MANIFEST_URL` from the `APK_STORAGE_BUCKET` secret; without it, the checker stays disabled.
 
-**Update manifest.** After the APK upload is verified (HTTPS `content-length` must match the local file), CI generates `latest.json` (`scripts/generate-latest-manifest.mjs`) containing `schemaVersion`, `app` (`org.readowl.library`), `version`, `versionCode`, `releaseDate`, `downloadUrl` (HTTPS + host/path allowlist), `sha256`, `fileSize`, `changelog`, `forceUpdate`, and optionally `minimumSupportedVersionCode`. The manifest is published only after the APK and GitHub Release are in place, with `Cache-Control: public,max-age=60,must-revalidate` so clients never see it stale. The APK object keeps `Cache-Control: public,max-age=31536000,immutable` because release APK URLs are never reused for different content. The manifest is signed with Ed25519 (`scripts/sign-manifest.mjs`); CI signs it with the `UPDATER_SIGNING_PRIVATE_KEY` secret and the app pins the public key, so a tampered manifest is rejected before any download. See `READOWL-UPDATER-PLAN.md` for the in-app updater design that consumes this manifest.
+**Update manifest.** After the APK upload is verified (HTTPS `content-length` must match the local file), CI generates `latest.json` (`scripts/generate-latest-manifest.mjs`) containing `schemaVersion`, `app` (`org.readowl.library`), `version`, `versionCode`, `releaseDate`, `downloadUrl` (HTTPS + host/path allowlist), `sha256`, `fileSize`, `changelog`, `forceUpdate`, and optionally `minimumSupportedVersionCode`. The manifest is published only after the APK and GitHub Release are in place, with `Cache-Control: public,max-age=60,must-revalidate` so clients never see it stale. The APK object keeps `Cache-Control: public,max-age=31536000,immutable` because release APK URLs are never reused for different content. The manifest is signed with Ed25519 (`scripts/sign-manifest.mjs`); CI signs it with the `UPDATER_SIGNING_PRIVATE_KEY` secret and the app pins the public key, so a tampered manifest is rejected before any download. See [docs/architecture/READOWL-UPDATER-PLAN.md](./docs/architecture/READOWL-UPDATER-PLAN.md) and [scripts/README.md](./scripts/README.md) for the updater design and release tooling.
 
 Before creating a release:
 1. Register an Android app in Firebase using the existing package ID `org.readowl.library`, download its `google-services.json`, and enable the Firebase Cloud Messaging API.

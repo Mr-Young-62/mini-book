@@ -376,9 +376,9 @@ useEffect(() => {
       {error ? (
         <>
           <video ref={videoRef} className="hidden" playsInline muted />
-          <div className="rounded-[14px] bg-[#262925] p-5 sm:p-6 text-white">
+          <div className="rounded-[14px] bg-on-surface p-5 sm:p-6 text-white">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-white/10 text-[#F7EAE4]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-white/10 text-warning-container">
                 <Camera className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1 space-y-1">
@@ -392,7 +392,7 @@ useEffect(() => {
               <button
                 type="button"
                 onClick={retryCamera}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[12px] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#262925] hover:bg-[#ECE8DF]"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-on-surface hover:bg-surface-container-high"
               >
                 <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 <span>Coba buka kamera</span>
@@ -400,7 +400,7 @@ useEffect(() => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-primary-tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-[12px] px-4 py-2 text-[13px] font-semibold"
+                className="btn-primary-tactile inline-flex min-h-[46px] items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-semibold"
               >
                 <ImagePlus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 <span>Pindai dari foto</span>
@@ -409,7 +409,7 @@ useEffect(() => {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[12px] bg-white/10 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-white/20"
+                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-[13px] font-semibold text-white hover:bg-white/20"
                 >
                   <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   <span>Tutup</span>
@@ -420,7 +420,7 @@ useEffect(() => {
         </>
       ) : (
         <>
-          <div className="relative overflow-hidden rounded-[14px] bg-[#262925] aspect-[4/3] sm:aspect-[16/10]">
+          <div className="relative overflow-hidden rounded-[14px] bg-on-surface aspect-[4/3] sm:aspect-[16/10]">
             <video ref={videoRef} className="h-full w-full object-cover" playsInline muted />
 
             <div className="pointer-events-none absolute inset-5">
@@ -435,11 +435,11 @@ useEffect(() => {
               <span>Kamera aktif</span>
             </div>
 
-            <div className="pointer-events-none absolute inset-x-8 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-[#B9543A]/90" />
+            <div className="pointer-events-none absolute inset-x-8 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-warning/90" />
           </div>
 
-          <div className="flex items-center gap-2 border-t border-[#ECE7DD] pt-3 text-[13px] font-medium text-[#262925]">
-            <Camera className="h-4 w-4 shrink-0 text-[#1F6F5B]" strokeWidth={1.5} aria-hidden="true" />
+          <div className="flex items-center gap-2 border-t border-outline-variant pt-3 text-[13px] font-medium text-on-surface">
+            <Camera className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.5} aria-hidden="true" />
             <span>{hint}</span>
           </div>
 
@@ -447,10 +447,10 @@ useEffect(() => {
             <button
               type="button"
               onClick={toggleTorch}
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] px-4 py-2 text-[13px] font-semibold transition-colors ${
+              className={`inline-flex min-h-[46px] items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-semibold transition-colors ${
                 torchOn
-                  ? 'bg-[#B9543A] text-white'
-                  : 'bg-[#F2EFE8] text-[#262925] hover:bg-[#E7E2D7]'
+                  ? 'bg-warning text-on-primary'
+                  : 'bg-surface-container text-on-surface hover:bg-surface-container-highest'
               }`}
             >
               <Flashlight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
@@ -463,7 +463,7 @@ useEffect(() => {
                 resetScanState();
                 onResetScan?.();
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-[#F2EFE8] px-4 py-2 text-[13px] font-semibold text-[#262925] hover:bg-[#E7E2D7]"
+              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full bg-surface-container px-5 py-2 text-[13px] font-semibold text-on-surface hover:bg-surface-container-highest"
             >
               <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               <span>Ulangi</span>
@@ -472,7 +472,7 @@ useEffect(() => {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-[#F2EFE8] px-4 py-2 text-[13px] font-semibold text-[#262925] hover:bg-[#E7E2D7]"
+              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full bg-surface-container px-5 py-2 text-[13px] font-semibold text-on-surface hover:bg-surface-container-highest"
             >
               <ImagePlus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               <span>Dari foto</span>
@@ -482,7 +482,7 @@ useEffect(() => {
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-[#F2EFE8] px-4 py-2 text-[13px] font-semibold text-[#262925] hover:bg-[#E7E2D7]"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full bg-surface-container px-5 py-2 text-[13px] font-semibold text-on-surface hover:bg-surface-container-highest"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 <span>Tutup</span>
@@ -493,8 +493,8 @@ useEffect(() => {
       )}
 
       {error && (
-        <div className="flex items-start gap-2.5 rounded-[12px] bg-[#F7EAE4] px-3.5 py-2.5 text-[12px] font-medium text-[#9E4028]">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B9543A]" strokeWidth={1.5} aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-[12px] bg-warning-container px-3.5 py-2.5 text-[12px] font-medium text-on-warning-container">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.5} aria-hidden="true" />
           <span className="leading-[1.5]">
             Tips: di Chrome/Edge, klik ikon gembok di bilah alamat untuk mengizinkan akses kamera.
           </span>
@@ -502,18 +502,18 @@ useEffect(() => {
       )}
 
       {rawValue && (
-        <div className="border-t border-[#ECE7DD] pt-3 text-xs">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#686C65]">
+        <div className="border-t border-outline-variant pt-3 text-xs">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-on-surface-variant">
             <span>Terakhir dibaca</span>
             {detectedFormat && <span>{detectedFormat}</span>}
           </div>
-          <div className="mt-1 break-all font-mono text-[13px] text-[#262925]">{rawValue}</div>
+          <div className="mt-1 break-all font-mono text-[13px] text-on-surface">{rawValue}</div>
         </div>
       )}
 
       {scanChoices.length > 0 && (
-        <div className="border-t border-[#ECE7DD] pt-3 text-xs">
-          <div className="mb-2 text-[12px] font-semibold text-[#686C65]">
+        <div className="border-t border-outline-variant pt-3 text-xs">
+          <div className="mb-2 text-[12px] font-semibold text-on-surface-variant">
             Pilih kode dari foto
           </div>
           <div className="space-y-2">
@@ -522,7 +522,7 @@ useEffect(() => {
                 key={`${choice.rawValue}-${index}`}
                 type="button"
                 onClick={() => chooseImageResult(choice)}
-                className="w-full rounded-[12px] bg-[#F2EFE8] px-3.5 py-2.5 text-left font-mono text-[12px] text-[#262925] hover:bg-[#E7E2D7]"
+                className="w-full min-h-[46px] rounded-full bg-surface-container px-4 py-2.5 text-left font-mono text-[12px] text-on-surface hover:bg-surface-container-highest"
               >
                 {choice.format} · {choice.rawValue}
               </button>

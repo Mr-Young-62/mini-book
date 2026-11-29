@@ -316,7 +316,7 @@ function AppContent() {
         <>
           <UpdateNotifications onUpdateSignal={updater.notifyFromPush} />
           {updaterUi}
-          <div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Menghubungkan ke perpustakaan...</div>
+          <div className="min-h-screen flex items-center justify-center text-sm text-on-surface-variant">Menghubungkan ke perpustakaan...</div>
         </>
       );
     }
@@ -325,7 +325,7 @@ function AppContent() {
         <>
           <UpdateNotifications onUpdateSignal={updater.notifyFromPush} />
           {updaterUi}
-          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Memuat...</div>}>
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-on-surface-variant">Memuat...</div>}>
             <Auth supabase={null} message={authError} />
           </Suspense>
         </>
@@ -336,7 +336,7 @@ function AppContent() {
         <>
           <UpdateNotifications onUpdateSignal={updater.notifyFromPush} />
           {updaterUi}
-          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Memuat...</div>}>
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-on-surface-variant">Memuat...</div>}>
             <Auth
               supabase={supabase}
               message={authError}
@@ -371,7 +371,7 @@ function AppContent() {
         overdueCount={overdueCount}
         onSignOut={isSupabaseConfigured ? handleSignOut : undefined}
       >
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Memuat...</div>}>
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-on-surface-variant">Memuat...</div>}>
           {activeTab === 'dashboard' && (
             <Dashboard
               userRole={activeRole}
@@ -404,7 +404,9 @@ function AppContent() {
             />
           )}
 
-          {activeTab === 'reports' && <Reports />}
+          {activeTab === 'reports' && (
+            <Reports onNavigate={setCurrentTab} />
+          )}
 
           {activeTab === 'settings' && (
             <Settings updater={updater} />
