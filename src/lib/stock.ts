@@ -23,6 +23,18 @@ export function getActiveLoanCountByBook(loans: LoanRecord[]): Map<string, numbe
   return counts;
 }
 
+/**
+ * Returns active (unreturned) loans for a specific book ordered by earliest due date first.
+ */
+export function getActiveLoansForBook(
+  loans: readonly LoanRecord[],
+  bookId: string,
+): LoanRecord[] {
+  return loans
+    .filter((loan) => !loan.returned_at && loan.book_id === bookId)
+    .sort((a, b) => a.due_date.slice(0, 10).localeCompare(b.due_date.slice(0, 10)));
+}
+
 export function getBookStockInfo(
   book: Pick<Book, 'id' | 'stock_count'>,
   activeLoanCount = 0,

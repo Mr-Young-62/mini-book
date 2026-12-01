@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// ReadOwl updater — generate latest.json release manifest (Tahap A + OTA bundle).
+// MeelieFont Android updater: generate the latest.json release manifest (+ OTA bundle).
+// (See docs/architecture/READOWL-UPDATER-PLAN.md for the manifest schema.)
 
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';

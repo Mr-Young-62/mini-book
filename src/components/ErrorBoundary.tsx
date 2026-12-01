@@ -45,24 +45,24 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (!error) return this.props.children;
 
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-[#F5F3EE] p-6">
+      <div className="flex min-h-[100dvh] w-full items-center justify-center bg-surface p-6">
         <div className="w-full max-w-lg rounded-[18px] bg-white p-6 shadow-lg">
           <h1 className="page-title">Terjadi kendala tampilan</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#737770]">
+          <p className="mt-2 text-sm leading-relaxed text-on-surface-subtle">
             Halaman ini berhenti karena sebuah error. Data Anda tidak hilang. Muat ulang untuk
             melanjutkan, atau salin pesan di bawah saat melaporkan masalah.
           </p>
 
-          <pre className="mt-4 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-[#FDECEC] p-3.5 text-[11px] leading-relaxed text-[#B3261E]">
+          <pre className="mt-4 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-error-container p-3.5 text-[11px] leading-relaxed text-on-error-container">
             {error.message || String(error)}
           </pre>
 
           {componentStack && (
             <details className="mt-2">
-              <summary className="cursor-pointer text-xs font-semibold text-[#686C65]">
+              <summary className="cursor-pointer text-xs font-semibold text-on-surface-variant">
                 Detail komponen
               </summary>
-              <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-[#F2EFE8] p-3.5 text-[10px] leading-relaxed text-[#686C65]">
+              <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-surface-container p-3.5 text-[10px] leading-relaxed text-on-surface-variant">
                 {componentStack}
               </pre>
             </details>
@@ -72,14 +72,14 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleReload}
-              className="btn-primary-tactile rounded-[12px] px-4 py-2.5 text-xs font-semibold"
+              className="btn-primary-tactile min-h-[48px] rounded-full px-5 py-2.5 text-xs font-semibold"
             >
               Muat ulang
             </button>
             <button
               type="button"
               onClick={this.handleRetry}
-              className="rounded-[12px] bg-[#F2EFE8] px-4 py-2.5 text-xs font-semibold text-[#262925] hover:bg-[#E7E2D7]"
+              className="min-h-[48px] rounded-full bg-surface-container px-5 py-2.5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
             >
               Coba lagi
             </button>

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import {
   BookPalette,
@@ -31,7 +31,7 @@ const IMAGE_DIMS: Record<BookCardSize, { width: number; height: number; cornerRa
   lg: { width: 224, height: 367, cornerRadius: '0 7px 7px 0' },
 };
 
-export const BookCard: React.FC<BookCardProps> = ({
+const BookCardComponent: React.FC<BookCardProps> = ({
   coverUrl,
   alternateCoverUrl,
   title,
@@ -54,8 +54,21 @@ export const BookCard: React.FC<BookCardProps> = ({
   const [palette, setPalette] = useState<BookPalette>(() =>
     getCachedBookPalette(coverUrl) ?? getFallbackBookPalette(paletteSeed),
   );
+  const cancelIdleRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelIdleRef.current?.();
+      cancelIdleRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    cancelIdleRef.current?.();
+    cancelIdleRef.current = null;
     const normalized = normalizeCoverUrl(coverUrl);
     setActiveSrc(normalized);
     setUseCors(true);
@@ -65,31 +78,42 @@ export const BookCard: React.FC<BookCardProps> = ({
     setPalette(getCachedBookPalette(normalized) ?? getFallbackBookPalette(paletteSeed));
   }, [coverUrl, paletteSeed]);
 
-  useEffect(() => {
-    if (!activeSrc) return;
-    const cached = getCachedBookPalette(activeSrc);
-    if (cached) {
-      setPalette(cached);
+  const schedulePaletteSample = (img: HTMLImageElement, cacheKey?: string) => {
+    cancelIdleRef.current?.();
+    cancelIdleRef.current = null;
+
+    if (!cacheKey || getCachedBookPalette(cacheKey)) {
+      const cached = cacheKey ? getCachedBookPalette(cacheKey) : undefined;
+      if (cached) setPalette(cached);
       return;
     }
 
-    let cancelled = false;
-    void extractBookPalette(activeSrc, paletteSeed).then((resolved) => {
-      if (!cancelled) {
-        setPalette(resolved);
+    const run = () => {
+      cancelIdleRef.current = null;
+      if (!mountedRef.current) return;
+      const derived = extractPaletteFromImageElement(img, cacheKey);
+      if (derived && mountedRef.current) {
+        setPalette(derived);
       }
-    });
-    return () => {
-      cancelled = true;
     };
-  }, [activeSrc, paletteSeed]);
+
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 400 });
+      cancelIdleRef.current = () => window.cancelIdleCallback(id);
+    } else {
+      const id = setTimeout(run, 0);
+      cancelIdleRef.current = () => clearTimeout(id);
+    }
+  };
 
   const handleImageError = () => {
     if (useCors) {
       setUseCors(false);
-      if (activeSrc) {
+      if (activeSrc && !getCachedBookPalette(activeSrc)) {
         void extractBookPalette(activeSrc, paletteSeed).then((resolved) => {
-          setPalette(resolved);
+          if (mountedRef.current) {
+            setPalette(resolved);
+          }
         });
       }
       return;
@@ -116,11 +140,15 @@ export const BookCard: React.FC<BookCardProps> = ({
 
   return (
     <div
-      className={`relative aspect-[136/223] select-none transition-[filter,opacity,transform] duration-200 group-hover:-translate-y-0.5 drop-shadow-[0_4px_10px_rgba(38,41,37,0.08)] ${
+      className={`relative aspect-[136/223] select-none book-card-lift ${
         unavailable ? 'grayscale opacity-65 saturate-0' : ''
       } ${className}`}
     >
-      {/* 3-tone hardcover geometry matching asset/book asset.svg with unobstructed front cover */}
+      <div
+        aria-hidden="true"
+        className="book-card-shadow pointer-events-none absolute inset-x-0 top-0 bottom-[4%] rounded-l-[12%] rounded-r-[5%]"
+      />
+      {/* 3-tone hardcover geometry matching docs/design-sources/illustrations/book asset.svg with unobstructed front cover */}
       <svg
         viewBox="0 0 136 223"
         aria-hidden="true"
@@ -203,18 +231,17 @@ export const BookCard: React.FC<BookCardProps> = ({
             crossOrigin={useCors ? 'anonymous' : undefined}
             referrerPolicy="no-referrer"
             loading={priority ? 'eager' : 'lazy'}
+            decoding="async"
             fetchPriority={priority ? 'high' : undefined}
             onLoad={(event) => {
-              const { naturalWidth, naturalHeight } = event.currentTarget;
+              const imgEl = event.currentTarget;
+              const { naturalWidth, naturalHeight } = imgEl;
               if (naturalWidth > 0 && naturalHeight > 0) {
                 const ratio = naturalWidth / naturalHeight;
                 setFitMode(ratio >= 0.64 && ratio <= 0.71 ? 'cover' : 'contain');
               }
               if (useCors) {
-                const derived = extractPaletteFromImageElement(event.currentTarget, activeSrc);
-                if (derived) {
-                  setPalette(derived);
-                }
+                schedulePaletteSample(imgEl, activeSrc);
               }
             }}
             onError={handleImageError}
@@ -273,3 +300,5 @@ export const BookCard: React.FC<BookCardProps> = ({
     </div>
   );
 };
+
+export const BookCard = React.memo(BookCardComponent);

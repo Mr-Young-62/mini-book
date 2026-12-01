@@ -1,0 +1,27 @@
+<svg width="300" height="327" viewBox="0 0 300 327" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3087_491)">
+<rect x="145" width="155" height="327" fill="url(#paint3_linear_3087_491)"/>
+<rect x="64" width="81" height="327" fill="#B57A4B"/>
+<rect x="145" width="155" height="11" fill="#623B26"/>
+<rect x="144" width="11" height="327" fill="#633D28"/>
+<line x1="87.5" x2="87.5" y2="327" stroke="#916746"/>
+<line x1="122" x2="122" y2="327" stroke="#916746"/>
+<g opacity="0.27">
+<line x1="236.5" x2="236.5" y2="327" stroke="#694029"/>
+<line x1="271" x2="271" y2="327" stroke="#694029"/>
+</g>
+<g opacity="0.27">
+<line x1="173.5" x2="173.5" y2="327" stroke="#694029"/>
+<line x1="208" x2="208" y2="327" stroke="#694029"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint3_linear_3087_491" x1="222.5" y1="0" x2="222.5" y2="327" gradientUnits="userSpaceOnUse">
+<stop stop-color="#72472D"/>
+<stop offset="1" stop-color="#7A4E31"/>
+</linearGradient>
+<clipPath id="clip0_3087_491">
+<rect width="300" height="327" fill="white"/>
+</clipPath>
+</defs>
+</svg>

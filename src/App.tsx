@@ -6,6 +6,7 @@ import { getErrorMessage } from './lib/errorMessage';
 import { getLoanStatus, toLocalDateString } from './lib/loans';
 import { normalizeUserRole } from './lib/userRole';
 import { ToastProvider, useToast } from './components/ToastProvider';
+import { AuthLoadingShell, PageLoadingShell } from './components/Skeleton';
 import { UpdateNotifications } from './components/UpdateNotifications';
 import { Capacitor } from '@capacitor/core';
 import { UpdateBanner } from './components/updater/UpdateBanner';
@@ -46,6 +47,12 @@ function AppContent() {
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [preselectedLoanBook, setPreselectedLoanBook] = useState<Book | null>(null);
   const [loanInitialFilter, setLoanInitialFilter] = useState<'all' | 'overdue'>('all');
+  const [bookshelfInitialFilter, setBookshelfInitialFilter] = useState<{
+    search?: string;
+    category?: string;
+    bookId?: string;
+    openEdit?: boolean;
+  } | null>(null);
   const [overdueCount, setOverdueCount] = useState(0);
   const overdueToastShownRef = useRef(false);
   const signedInNotifiedRef = useRef(false);
@@ -53,6 +60,18 @@ function AppContent() {
     setPreselectedLoanBook(book);
     setCurrentTab('loans');
   };
+  const handleNavigateToBookshelf = useCallback(
+    (filter?: {
+      search?: string;
+      category?: string;
+      bookId?: string;
+      openEdit?: boolean;
+    }) => {
+      setBookshelfInitialFilter(filter ?? null);
+      setCurrentTab('books');
+    },
+    [],
+  );
   const [userRole, setUserRole] = useState<UserRole>('Administrator');
   const [appRefreshKey, setAppRefreshKey] = useState<number>(0);
   const [session, setSession] = useState<Session | null>(null);
@@ -341,7 +360,7 @@ function AppContent() {
         <>
           <UpdateNotifications onUpdateSignal={updater.notifyFromPush} />
           {updaterUi}
-          <div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Menghubungkan ke perpustakaan...</div>
+          <AuthLoadingShell statusLabel="Menghubungkan ke perpustakaan..." />
         </>
       );
     }
@@ -350,7 +369,7 @@ function AppContent() {
         <>
           <UpdateNotifications onUpdateSignal={updater.notifyFromPush} />
           {updaterUi}
-          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Memuat...</div>}>
+          <Suspense fallback={<AuthLoadingShell statusLabel="Memuat halaman masuk..." />}>
             <Auth supabase={null} message={authError} />
           </Suspense>
         </>
@@ -361,7 +380,7 @@ function AppContent() {
         <>
           <UpdateNotifications onUpdateSignal={updater.notifyFromPush} />
           {updaterUi}
-          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Memuat...</div>}>
+          <Suspense fallback={<AuthLoadingShell statusLabel="Memuat halaman masuk..." />}>
             <Auth
               supabase={supabase}
               message={authError}
@@ -396,11 +415,12 @@ function AppContent() {
         overdueCount={overdueCount}
         onSignOut={isSupabaseConfigured ? handleSignOut : undefined}
       >
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-[#686C65]">Memuat...</div>}>
+        <Suspense fallback={<PageLoadingShell />}>
           {activeTab === 'dashboard' && (
             <Dashboard
               userRole={activeRole}
               onNavigate={setCurrentTab}
+              onOpenBookshelf={handleNavigateToBookshelf}
               onLendBook={handleStartLoanForBook}
             />
           )}
@@ -409,6 +429,9 @@ function AppContent() {
             <Bookshelf
               onNavigateToScanner={() => setCurrentTab('scanner')}
               onLendBook={handleStartLoanForBook}
+              onNavigateToLoans={() => setCurrentTab('loans')}
+              initialFilter={bookshelfInitialFilter}
+              onConsumeInitialFilter={() => setBookshelfInitialFilter(null)}
             />
           )}
 
@@ -429,7 +452,17 @@ function AppContent() {
             />
           )}
 
-          {activeTab === 'reports' && <Reports />}
+          {activeTab === 'reports' && (
+            <Reports
+              onNavigate={setCurrentTab}
+              onOpenBookshelfCategory={(category) =>
+                handleNavigateToBookshelf({ category })
+              }
+              onOpenBook={(bookId, openEdit) =>
+                handleNavigateToBookshelf({ bookId, openEdit })
+              }
+            />
+          )}
 
           {activeTab === 'settings' && (
             <Settings updater={updater} />

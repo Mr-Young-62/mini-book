@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ReadOwl updater — sign latest.json with Ed25519 (Tahap E, S7).
+// MeelieFont updater: sign or bootstrap Ed25519 keys for latest.json.
 //
 // Signs the canonical JSON of the manifest (excluding the signature field) and
 // writes `signature` (base64url, 64 bytes) into the output. The public key is

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getActiveLoanCountByBook, getBookStockInfo, normalizeStockCount } from './stock';
+import {
+  getActiveLoanCountByBook,
+  getActiveLoansForBook,
+  getBookStockInfo,
+  normalizeStockCount,
+} from './stock';
 import type { LoanRecord } from '../types/library';
 
 describe('stock utilities', () => {
@@ -81,5 +86,51 @@ describe('stock utilities', () => {
     const map = getActiveLoanCountByBook(loans);
     expect(map.get('b1')).toBe(2);
     expect(map.size).toBe(1);
+  });
+
+  it('returns active loans for a specific book ordered by earliest due date', () => {
+    const loans: LoanRecord[] = [
+      {
+        id: 'l-late-due',
+        book_id: 'b1',
+        item_name: 'Buku A',
+        borrower_name: 'Rina',
+        borrowed_at: '2026-11-20',
+        due_date: '2026-11-30',
+        created_at: '2026-11-20T08:00:00Z',
+      },
+      {
+        id: 'l-returned',
+        book_id: 'b1',
+        item_name: 'Buku A',
+        borrower_name: 'Sari',
+        borrowed_at: '2026-11-18',
+        due_date: '2026-11-21',
+        returned_at: '2026-11-22T09:00:00Z',
+        created_at: '2026-11-18T08:00:00Z',
+      },
+      {
+        id: 'l-other-book',
+        book_id: 'b2',
+        item_name: 'Buku B',
+        borrower_name: 'Tono',
+        borrowed_at: '2026-11-19',
+        due_date: '2026-11-22',
+        created_at: '2026-11-19T08:00:00Z',
+      },
+      {
+        id: 'l-early-due',
+        book_id: 'b1',
+        item_name: 'Buku A',
+        borrower_name: 'Andi',
+        borrowed_at: '2026-11-19',
+        due_date: '2026-11-25',
+        created_at: '2026-11-19T08:00:00Z',
+      },
+    ];
+
+    const result = getActiveLoansForBook(loans, 'b1');
+    expect(result.map((loan) => loan.id)).toEqual(['l-early-due', 'l-late-due']);
+    expect(getActiveLoansForBook(loans, 'missing')).toEqual([]);
   });
 });

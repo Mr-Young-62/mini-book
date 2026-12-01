@@ -5,6 +5,7 @@ import {
   AlertCircle,
   RefreshCw,
   Plus,
+  Check,
   BookMarked,
   WifiOff,
   ImagePlus,
@@ -18,6 +19,7 @@ import type { ResolvedCode } from '../services/codeResolver';
 import { formatAddedAt } from '../lib/datetime';
 import { normalizeStockCount } from '../lib/stock';
 import { BookCard } from '../components/BookCard';
+import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import { ScannerPreviewEmptyIllustration } from '../components/LibraryIllustrations';
 
@@ -91,8 +93,18 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const coverInputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const topStatusRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<number | null>(null);
 
   const [savedBook, setSavedBook] = useState<Book | null>(null);
+  const [saveButtonState, setSaveButtonState] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!metadata) {
@@ -281,25 +293,42 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
   const handleSaveBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!metadata || !metadata.title) return;
+    if (!metadata || !metadata.title || saveButtonState !== 'idle') return;
 
+    const isUpdate = Boolean(existingBook);
     setIsProcessing(true);
+    setSaveButtonState('saving');
     try {
       const result = await LibraryService.addBook(metadata);
       const savedStock = normalizeStockCount(result.book.stock_count);
 
-      setSavedBook(result.book);
-      setMetadata(null);
-      setExistingBook(null);
-      setIsbnInput('');
-      setLookupStatus(null);
+      setSaveButtonState('saved');
       notify({
         tone: 'success',
-        title: existingBook ? 'Stok & data buku diperbarui!' : 'Buku tersimpan ke rak!',
+        title: isUpdate ? 'Stok & data buku diperbarui!' : 'Buku tersimpan ke rak!',
         description: `“${result.book.title}” (${savedStock} eksemplar) sudah tercatat di katalog.`,
         actionLabel: 'Lihat Rak',
         onAction: () => onBookCataloged(result.book.id),
       });
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const holdMs = prefersReducedMotion ? 160 : 720;
+
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        setSavedBook(result.book);
+        setMetadata(null);
+        setExistingBook(null);
+        setIsbnInput('');
+        setLookupStatus(null);
+        setSaveButtonState('idle');
+        setIsProcessing(false);
+      }, holdMs);
     } catch (err: any) {
       setLookupStatus({
         type: 'general',
@@ -310,12 +339,17 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         title: 'Gagal menyimpan buku',
         description: err.message || 'Periksa kembali isian buku lalu coba lagi.',
       });
-    } finally {
+      setSaveButtonState('idle');
       setIsProcessing(false);
     }
   };
 
   const handleScanAnother = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setSaveButtonState('idle');
     setSavedBook(null);
     setMetadata(null);
     setLookupStatus(null);
@@ -347,7 +381,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         <h1 className="page-title">
           Pindai <span className="acronym">ISBN</span>
         </h1>
-        <p className="mt-1.5 max-w-2xl text-[13px] sm:text-[15px] leading-[1.55] text-[#686C65]">
+        <p className="mt-1.5 max-w-2xl text-[13px] sm:text-[15px] leading-[1.55] text-on-surface-variant">
           Arahkan kamera ke barcode di sampul belakang buku, atau ketik nomor <span className="acronym">ISBN</span> secara manual.
         </p>
       </div>
@@ -355,31 +389,31 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       {savedBook && (
         <div
           ref={topStatusRef}
-          className="p-4 bg-[#E5F2EE] rounded-[18px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[#165243]"
+          className="p-4 bg-primary-container rounded-[18px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-on-primary-container surface-reveal"
         >
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-[#1F6F5B] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <CheckCircle2 className="w-5 h-5 text-primary shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <div>
               <p className="text-[15px] font-semibold">
                 “<span className="font-book">{savedBook.title}</span>” berhasil disimpan ke rak.
               </p>
-              <p className="text-[12px] sm:text-[13px] font-medium text-[#165243]/85">
+              <p className="text-[12px] sm:text-[13px] font-medium text-on-primary-container/85">
                 Tercatat {formatAddedAt(savedBook.created_at)}.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => onBookCataloged(savedBook.id)}
-              className="btn-primary-tactile min-h-[44px] px-5 text-xs font-semibold rounded-[12px]"
+              className="btn-primary-tactile min-h-[48px] px-5 text-xs font-semibold rounded-full"
             >
               Lihat di Rak Buku
             </button>
             <button
               type="button"
               onClick={handleScanAnother}
-              className="min-h-[44px] px-4 bg-white shadow-[0_1px_2px_rgba(38,41,37,0.06)] text-xs font-semibold text-[#262925] hover:bg-[#ECE8DF] rounded-[12px]"
+              className="min-h-[48px] px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] text-xs font-semibold text-on-surface hover:bg-surface-container-high rounded-full"
             >
               Pindai buku lain
             </button>
@@ -389,19 +423,19 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
       {lookupStatus && (
         <div
-          className={`p-4 rounded-[18px] flex items-start justify-between gap-3 text-xs ${
+          className={`p-4 rounded-[18px] flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs surface-reveal ${
             lookupStatus.type === 'invalid_isbn' || lookupStatus.type === 'network_error'
-              ? 'bg-[#F7EAE4] text-[#9E4028]'
-              : 'bg-white shadow-[0_1px_3px_rgba(38,41,37,0.04)] text-[#262925]'
+              ? 'bg-warning-container text-on-warning-container'
+              : 'bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] text-on-surface'
           }`}
         >
           <div className="flex items-start gap-2.5">
             {lookupStatus.type === 'network_error' ? (
-              <WifiOff className="w-4 h-4 text-[#B9543A] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
+              <WifiOff className="w-4 h-4 text-warning shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             ) : lookupStatus.type === 'not_found' ? (
-              <BookMarked className="w-4 h-4 text-[#1F6F5B] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
+              <BookMarked className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-[#B9543A] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
+              <AlertCircle className="w-4 h-4 text-warning shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             )}
             <div>
               <p className="text-[15px] font-semibold">
@@ -423,7 +457,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             <button
               type="button"
               onClick={() => handleIsbnLookup(isbnInput)}
-              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-[12px] bg-[#B9543A] px-4 text-xs font-semibold text-white hover:bg-[#9E4028]"
+              className="inline-flex min-h-[46px] touch-target shrink-0 items-center gap-1.5 rounded-full bg-warning px-5 text-xs font-semibold text-on-primary hover:bg-warning-hover"
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               <span>Coba lagi</span>
@@ -447,12 +481,12 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             }}
           />
 
-          <div className="bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-4 sm:p-5">
+          <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-4 sm:p-5">
             <div className="flex items-center justify-between mb-3">
-              <label htmlFor="manual-isbn-input" className="text-[15px] font-semibold text-[#262925]">
+              <label htmlFor="manual-isbn-input" className="text-[15px] font-semibold text-on-surface">
                 Input <span className="acronym">ISBN</span> manual
               </label>
-              <span className="text-[12px] font-medium text-[#737770]">
+              <span className="text-[12px] font-medium text-on-surface-subtle">
                 <span className="acronym">EAN-13</span> atau <span className="acronym">ISBN-10</span>
               </span>
             </div>
@@ -471,14 +505,14 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   value={isbnInput}
                   onChange={(e) => setIsbnInput(e.target.value)}
                   placeholder="Contoh: 9780132350884"
-                  className="w-full min-h-[44px] sm:min-h-[48px] px-4 py-2 text-[14px] sm:text-[15px] font-mono bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-[#262925] placeholder-[#686C65]"
+                  className="w-full min-h-[50px] sm:min-h-[52px] px-5 py-2.5 text-[14px] sm:text-[15px] font-mono bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-full text-on-surface placeholder-on-surface-variant"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isProcessing || !isbnInput}
-                className="btn-primary-tactile min-h-[44px] sm:min-h-[48px] px-6 disabled:opacity-50 text-[13.5px] sm:text-sm font-semibold rounded-[12px] inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                className="btn-primary-tactile min-h-[50px] sm:min-h-[52px] px-7 disabled:opacity-[0.38] text-[14px] sm:text-[15px] font-semibold rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 {isProcessing ? (
                   <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -491,8 +525,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
             {/* Quick Test Barcode Buttons (development only) */}
             {import.meta.env.DEV && sampleIsbns.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-[#ECE7DD]">
-                <span className="block text-[11px] font-semibold text-[#686C65] mb-2">
+              <div className="mt-4 pt-3 border-t border-outline-variant">
+                <span className="block text-[11px] font-semibold text-on-surface-variant mb-2">
                   Contoh <span className="acronym">ISBN</span> untuk pengujian lokal (mode pengembangan):
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -504,7 +538,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         setIsbnInput(s.isbn);
                         handleIsbnLookup(s.isbn);
                       }}
-                      className="px-2.5 py-1.5 text-[11px] bg-[#F2EFE8] hover:bg-[#E7E2D7] text-[#262925] rounded-[10px] transition-colors font-mono"
+                      className="px-3 py-1.5 text-[11px] bg-surface-container hover:bg-surface-container-highest text-on-surface rounded-full transition-colors font-mono touch-target-y"
                     >
                       {s.title} ({s.isbn.slice(-4)})
                     </button>
@@ -517,34 +551,38 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
         <div ref={previewRef} className="lg:col-span-5 lg:sticky lg:top-6 self-start scroll-mt-6">
           {isProcessing && !metadata ? (
-            <div className="bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-2.5 text-sm font-semibold text-[#165243]">
+            <div
+              role="status"
+              aria-label="Mencari data buku"
+              className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center gap-2.5 text-sm font-semibold text-on-primary-container">
                 <RefreshCw className="w-4 h-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
                 <span>Mencari data buku...</span>
               </div>
-              <div className="flex gap-4 animate-pulse">
-                <div className="w-20 aspect-[136/223] rounded-[10px] bg-[#ECE8DF] shrink-0" />
+              <div className="flex gap-4">
+                <Skeleton tone="strong" className="w-20 aspect-[136/223] rounded-[10px] shrink-0" />
                 <div className="flex-1 space-y-2.5 py-1">
-                  <div className="h-4 w-4/5 rounded bg-[#ECE8DF]" />
-                  <div className="h-3 w-3/5 rounded bg-[#F2EFE8]" />
-                  <div className="h-3 w-2/5 rounded bg-[#F2EFE8]" />
+                  <Skeleton tone="strong" className="h-4 w-4/5 rounded-full" />
+                  <Skeleton className="h-3.5 w-3/5 rounded-full" />
+                  <Skeleton className="h-3 w-2/5 rounded-full" />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2.5 animate-pulse">
-                <div className="h-9 rounded-[12px] bg-[#F2EFE8]" />
-                <div className="h-9 rounded-[12px] bg-[#F2EFE8]" />
-                <div className="h-9 rounded-[12px] bg-[#F2EFE8]" />
+              <div className="grid grid-cols-3 gap-2.5">
+                <Skeleton className="h-9 rounded-[12px]" />
+                <Skeleton className="h-9 rounded-[12px]" />
+                <Skeleton className="h-9 rounded-[12px]" />
               </div>
             </div>
           ) : metadata ? (
             <form
               onSubmit={handleSaveBook}
-              className={`bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-4 sm:p-5 space-y-3.5 transition-shadow ${
-                justDetected ? 'ring-2 ring-[#1F6F5B]/35' : ''
+              className={`bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-4 sm:p-5 space-y-3.5 transition-shadow surface-reveal ${
+                justDetected ? 'ring-2 ring-primary/35' : ''
               }`}
             >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#ECE7DD]">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#165243]">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-on-primary-container">
                   <CheckCircle2 className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" />
                   <span>
                     {metadata.source === 'manual'
@@ -552,13 +590,13 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                       : 'Data buku ditemukan'}
                   </span>
                 </div>
-                <span className="text-[11px] font-medium bg-[#F2EFE8] px-2.5 py-1 rounded-[10px] text-[#686C65]">
+                <span className="text-[11px] font-medium bg-surface-container px-2.5 py-1 rounded-[10px] text-on-surface-variant">
                   {getSourceBadgeLabel(metadata.source)}
                 </span>
               </div>
 
               {existingBook && (
-                <div className="p-3 bg-[#F7EAE4] rounded-[12px] text-[12px] text-[#9E4028]">
+                <div className="p-3 bg-warning-container rounded-[12px] text-[12px] text-on-warning-container">
                   <strong>“{existingBook.title}”</strong> sudah ada di katalog ({normalizeStockCount(existingBook.stock_count)} eksemplar).
                   Menyimpan akan memperbarui data dan stok menjadi{' '}
                   <strong className="tabular-nums">{normalizeStockCount(metadata.stockCount)}</strong> eksemplar.
@@ -580,7 +618,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   <button
                     type="button"
                     onClick={() => coverInputRef.current?.click()}
-                    className="group relative block w-20 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6F5B]"
+                    className="group relative block w-20 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     aria-label={metadata.coverUrl ? 'Ganti foto sampul buku' : 'Unggah foto sampul buku'}
                   >
                     <BookCard
@@ -592,36 +630,39 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                       showRibbon={false}
                       className="w-full"
                     />
-                    <span className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-[10px] bg-[#F2EFE8] px-1.5 py-1 text-[10px] font-semibold text-[#262925] group-hover:bg-[#E7E2D7]">
+                    <span className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-full bg-surface-container px-2 py-1 text-[10px] font-semibold text-on-surface group-hover:bg-surface-container-highest">
                       <ImagePlus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                       <span>{metadata.coverUrl ? 'Ganti foto' : 'Tambah foto'}</span>
                     </span>
                   </button>
                   {coverError && (
-                    <p className="text-[10px] leading-tight text-[#B3261E]" role="alert">{coverError}</p>
+                    <p className="text-xs leading-tight text-error" role="alert">{coverError}</p>
                   )}
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <input
                     type="text"
+                    aria-label="Judul buku"
                     value={metadata.title}
                     onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
-                    className="w-full font-book text-[16px] font-semibold leading-snug text-[#262925] bg-transparent border-b border-[#ECE7DD] focus:border-[#1F6F5B] focus:outline-hidden pb-0.5"
+                    className="w-full font-book text-[16px] font-semibold leading-snug text-on-surface bg-transparent border-b border-outline-variant focus:border-secondary focus:outline-hidden pb-0.5"
                     placeholder="Judul Buku"
                     required
                   />
                   <input
                     type="text"
+                    aria-label="Subjudul buku (opsional)"
                     value={metadata.subtitle || ''}
                     onChange={(e) =>
                       setMetadata({ ...metadata, subtitle: e.target.value || undefined })
                     }
-                    className="w-full text-xs text-[#737770] italic bg-transparent border-b border-transparent hover:border-[#ECE7DD] focus:border-[#1F6F5B] focus:outline-hidden"
+                    className="w-full text-xs text-on-surface-subtle bg-transparent border-b border-transparent hover:border-outline-variant focus:border-secondary focus:outline-hidden"
                     placeholder="Subjudul (opsional)"
                   />
                   <input
                     type="text"
+                    aria-label="Penulis buku (pisahkan dengan koma)"
                     value={metadata.authors.join(', ')}
                     onChange={(e) =>
                       setMetadata({
@@ -629,10 +670,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         authors: e.target.value.split(',').map((s) => s.trim()),
                       })
                     }
-                    className="w-full text-[13px] text-[#686C65] bg-transparent border-b border-transparent hover:border-[#ECE7DD] focus:border-[#1F6F5B] focus:outline-hidden"
-                    placeholder="Penulis (pisahkan dengan koma)"
+                    className="w-full text-[13px] text-on-surface-variant bg-transparent border-b border-transparent hover:border-outline-variant focus:border-secondary focus:outline-hidden"
+                    placeholder="Nama penulis (pisahkan koma)"
                   />
-                  <div className="pt-0.5 text-[11px] font-mono text-[#686C65] tabular-nums">
+                  <div className="pt-0.5 text-[11px] font-mono text-on-surface-variant tabular-nums">
                     <span className="acronym">ISBN</span> {formatIsbn(metadata.isbn13)}
                   </div>
                 </div>
@@ -640,22 +681,24 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs pt-1">
                 <div>
-                  <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                  <label htmlFor="scan-publisher" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Penerbit
                   </label>
                   <input
+                    id="scan-publisher"
                     type="text"
                     value={metadata.publisher || ''}
                     onChange={(e) => setMetadata({ ...metadata, publisher: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs text-[#262925]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs text-on-surface"
                     placeholder="Nama penerbit"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                  <label htmlFor="scan-year" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Tahun Terbit
                   </label>
                   <input
+                    id="scan-year"
                     type="number"
                     value={metadata.publicationYear || ''}
                     onChange={(e) =>
@@ -664,15 +707,16 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         publicationYear: parseInt(e.target.value, 10) || undefined,
                       })
                     }
-                    className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs tabular-nums text-[#262925]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs tabular-nums text-on-surface"
                     placeholder="2024"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                  <label htmlFor="scan-pages" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Halaman
                   </label>
                   <input
+                    id="scan-pages"
                     type="number"
                     value={metadata.pageCount || ''}
                     onChange={(e) =>
@@ -681,7 +725,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         pageCount: parseInt(e.target.value, 10) || undefined,
                       })
                     }
-                    className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs tabular-nums text-[#262925]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs tabular-nums text-on-surface"
                     placeholder="Halaman"
                   />
                 </div>
@@ -689,37 +733,40 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                 <div>
-                  <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                  <label htmlFor="scan-category" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Kategori Utama
                   </label>
                   <input
+                    id="scan-category"
                     type="text"
                     value={metadata.categories[0] || ''}
                     onChange={(e) => setMetadata({ ...metadata, categories: [e.target.value] })}
-                    className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs text-[#262925]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs text-on-surface"
                     placeholder="Contoh: Fiksi"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                  <label htmlFor="scan-language" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Bahasa
                   </label>
                   <input
+                    id="scan-language"
                     type="text"
                     value={metadata.language || ''}
                     onChange={(e) =>
                       setMetadata({ ...metadata, language: e.target.value || undefined })
                     }
-                    className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs text-[#262925]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs text-on-surface"
                     placeholder="Contoh: en / id"
                     maxLength={10}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                  <label htmlFor="scan-stock" className="block text-xs font-medium text-on-surface-variant mb-1">
                     Jumlah Eksemplar
                   </label>
                   <input
+                    id="scan-stock"
                     type="number"
                     min={1}
                     value={metadata.stockCount ?? 1}
@@ -729,55 +776,84 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         stockCount: Math.max(1, parseInt(e.target.value, 10) || 1),
                       })
                     }
-                    className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs tabular-nums text-[#262925]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs tabular-nums text-on-surface"
                     placeholder="1"
                   />
                 </div>
               </div>
 
               <div className="text-xs">
-                <label className="block text-[11px] font-medium text-[#686C65] mb-1">
+                <label htmlFor="scan-description" className="block text-xs font-medium text-on-surface-variant mb-1">
                   Sinopsis / Deskripsi
                 </label>
                 <textarea
+                  id="scan-description"
                   value={metadata.description || ''}
                   onChange={(e) =>
                     setMetadata({ ...metadata, description: e.target.value || undefined })
                   }
                   rows={2}
-                  className="w-full px-3 py-2 bg-[#F2EFE8] focus:bg-[#ECE8DF] focus:outline-none focus:ring-2 focus:ring-[#1F6F5B]/25 rounded-[12px] text-xs text-[#262925] resize-y max-h-36"
+                  className="w-full min-h-[68px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs text-on-surface resize-y max-h-36"
                   placeholder="Ringkasan atau sinopsis buku"
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#ECE7DD] flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-outline-variant flex items-center justify-between gap-2">
                 <button
                   type="button"
+                  disabled={isProcessing || saveButtonState !== 'idle'}
                   onClick={() => {
+                    if (saveTimerRef.current !== null) {
+                      window.clearTimeout(saveTimerRef.current);
+                      saveTimerRef.current = null;
+                    }
+                    setSaveButtonState('idle');
                     setMetadata(null);
                     setLookupStatus(null);
                   }}
-                  className="min-h-[44px] px-5 rounded-[12px] bg-[#F2EFE8] hover:bg-[#E7E2D7] text-sm font-semibold text-[#262925]"
+                  className="min-h-[48px] px-6 rounded-full bg-surface-container hover:bg-surface-container-highest text-sm font-semibold text-on-surface disabled:opacity-[0.38]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={isProcessing}
-                  className="btn-hero-marigold min-h-[44px] px-6 text-sm font-bold rounded-[12px] flex items-center gap-2"
+                  disabled={isProcessing || saveButtonState !== 'idle'}
+                  data-state={saveButtonState}
+                  aria-label={
+                    saveButtonState === 'saving'
+                      ? 'Menyimpan buku ke rak'
+                      : saveButtonState === 'saved'
+                      ? 'Buku berhasil disimpan ke rak'
+                      : 'Simpan ke rak'
+                  }
+                  className="btn-hero-marigold btn-save-morph text-sm font-bold shrink-0"
                 >
-                  <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Simpan ke rak</span>
+                  <span
+                    className="btn-save-layer btn-save-layer--idle"
+                    aria-hidden={saveButtonState !== 'idle'}
+                  >
+                    <Plus className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Simpan ke rak</span>
+                  </span>
+                  <span className="btn-save-layer btn-save-layer--saving" aria-hidden="true">
+                    <RefreshCw
+                      className={`w-4 h-4 ${saveButtonState === 'saving' ? 'animate-spin' : ''}`}
+                      strokeWidth={2}
+                    />
+                  </span>
+                  <span className="btn-save-layer btn-save-layer--saved" aria-hidden="true">
+                    <Check className="w-5 h-5" strokeWidth={2.5} />
+                  </span>
                 </button>
               </div>
             </form>
           ) : (
-            <div className="bg-white rounded-[18px] shadow-[0_1px_3px_rgba(38,41,37,0.04)] p-6 sm:p-8 flex flex-col items-center justify-center text-center min-h-[260px] sm:min-h-[280px]">
+            <div className="bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-6 sm:p-8 flex flex-col items-center justify-center text-center min-h-[260px] sm:min-h-[280px]">
               <ScannerPreviewEmptyIllustration className="mb-4" />
-              <h2 className="text-[16px] sm:text-[18px] font-semibold text-[#262925] mb-1">
+              <h2 className="text-[16px] sm:text-[18px] font-semibold text-on-surface text-balance mb-1">
                 Pratinjau buku
               </h2>
-              <p className="text-[13px] sm:text-[14px] text-[#737770] max-w-xs leading-[1.55]">
+              <p className="text-[13px] sm:text-[14px] text-on-surface-subtle max-w-xs leading-[1.55]">
                 Detail buku akan muncul di sini setelah barcode terbaca atau nomor <span className="acronym">ISBN</span> dicari.
               </p>
             </div>

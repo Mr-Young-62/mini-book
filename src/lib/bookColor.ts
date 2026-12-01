@@ -118,6 +118,9 @@ const MAX_STORED_PALETTES = 200;
 const paletteCache = new Map<string, BookPalette>();
 const inflightExtractions = new Map<string, Promise<BookPalette | null>>();
 let storedPalettesLoaded = false;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let sharedSampleCanvas: HTMLCanvasElement | null = null;
+let sharedSampleCtx: CanvasRenderingContext2D | null = null;
 
 function readStoredPalettes(): Record<string, BookPalette> {
   if (typeof window === 'undefined' || !window.localStorage) return {};
@@ -144,23 +147,45 @@ function hydratePaletteCache(): void {
   }
 }
 
-function persistPalette(key: string, palette: BookPalette): void {
-  paletteCache.set(key, palette);
+function schedulePersistPalettes(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const stored = readStoredPalettes();
-    delete stored[key];
-    stored[key] = palette;
-    const keys = Object.keys(stored);
-    if (keys.length > MAX_STORED_PALETTES) {
-      for (const oldest of keys.slice(0, keys.length - MAX_STORED_PALETTES)) {
-        delete stored[oldest];
-      }
-    }
-    window.localStorage.setItem(PALETTE_STORAGE_KEY, JSON.stringify(stored));
-  } catch {
-    /* ignore storage quota or privacy-mode errors */
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
   }
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      const entries = Array.from(paletteCache.entries()).slice(-MAX_STORED_PALETTES);
+      const snapshot: Record<string, BookPalette> = {};
+      for (const [k, v] of entries) {
+        snapshot[k] = v;
+      }
+      window.localStorage.setItem(PALETTE_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {
+      /* ignore storage quota or privacy-mode errors */
+    }
+  }, 500);
+}
+
+function persistPalette(key: string, palette: BookPalette): void {
+  // Re-insert so the most recently used entries stay at the tail for eviction
+  paletteCache.delete(key);
+  paletteCache.set(key, palette);
+  schedulePersistPalettes();
+}
+
+function getSharedSampleContext(size: number): CanvasRenderingContext2D | null {
+  if (typeof document === 'undefined') return null;
+  if (!sharedSampleCanvas) {
+    sharedSampleCanvas = document.createElement('canvas');
+    sharedSampleCanvas.width = size;
+    sharedSampleCanvas.height = size;
+    sharedSampleCtx = sharedSampleCanvas.getContext('2d', { willReadFrequently: true });
+  } else if (sharedSampleCanvas.width !== size || sharedSampleCanvas.height !== size) {
+    sharedSampleCanvas.width = size;
+    sharedSampleCanvas.height = size;
+  }
+  return sharedSampleCtx;
 }
 
 export function getCachedBookPalette(coverUrl?: string): BookPalette | undefined {
@@ -569,11 +594,9 @@ export function extractPaletteFromImageElement(
   if (typeof document === 'undefined') return null;
   try {
     const size = 32;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
+    const ctx = getSharedSampleContext(size);
     if (!ctx) return null;
+    ctx.clearRect(0, 0, size, size);
     ctx.drawImage(img, 0, 0, size, size);
     const { data } = ctx.getImageData(0, 0, size, size);
     const derived = extractPaletteFromPixels(data, size);

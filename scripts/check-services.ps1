@@ -1,4 +1,14 @@
-﻿$ErrorActionPreference = "Stop"
+﻿<#
+.SYNOPSIS
+    Diagnostik koneksi layanan backend MeelieFont dari file .env lokal.
+.DESCRIPTION
+    Membaca konfigurasi Supabase pada .env di root proyek, lalu menguji
+    ketersediaan Supabase Auth API, endpoint Postgres REST, dan Edge Function.
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts/check-services.ps1
+#>
+
+$ErrorActionPreference = "Stop"
 
 function Pass($name) {
     Write-Host "[CONNECTED] $name" -ForegroundColor Green

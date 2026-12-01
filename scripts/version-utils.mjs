@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ReadOwl updater — version utilities (Tahap A).
+// MeelieFont updater: SemVer parsing and monotonic Android versionCode utilities.
 //
 // versionCode scheme (monotonic, SemVer-consistent):
 //   versionCode = MAJOR * 1_000_000 + MINOR * 1_000 + PATCH
