@@ -465,7 +465,11 @@ function AppContent() {
           )}
 
           {activeTab === 'settings' && (
-            <Settings updater={updater} />
+            <Settings
+              updater={updater}
+              userRole={activeRole}
+              onRefreshAppState={handleRefreshApp}
+            />
           )}
         </Suspense>
       </MainLayout>
