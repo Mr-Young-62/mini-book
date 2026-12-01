@@ -11,6 +11,8 @@
 > - Status remote: **Fase 1 sudah di-apply** (2026-12-01). Migrasi `20261201000000` dan
 >   `20261201000100` tercatat di riwayat remote; verifikasi struktur + RPC lulus.
 > - Fase 2 (hardening klien): **DONE** — commit `9983db7`, 149/149 test, build hijau.
+> - Fase 3 (RPC stok): **DONE** — migrasi `20261201000200` **applied** 2026-12-01 (commit
+>   `cacfac0`); 2 overload baru + overload lama tetap ada; uji RPC tambah/ubah stok lulus.
 
 ---
 
@@ -63,7 +65,7 @@ Diambil 1 Desember 2026 via `npx supabase db query --remote --read-only`.
 | B-06 | MEDIUM | RPC | Pinjaman bisa dibuat untuk `book_id` yang tidak dimiliki/tidak ada (stock check dilewati diam-diam) | `create_loan_atomic`: `IF FOUND` tanpa `ELSE RAISE` | DONE (2026-12-01) |
 | B-07 | MEDIUM | client | Error schema lain bisa disamarkan sebagai "kolom stok belum ada" | `isMissingStockColumnError` mencocokkan **semua** `42703`/`PGRST204` (loanService) dan message apa pun (libraryService) | DONE (2026-12-01) |
 | B-08 | MEDIUM | client | User mengira stok tersimpan di cloud padahal hanya lokal | `syncCloudStockCount` tidak memberi sinyal gagal | DONE (2026-12-01, warn + return false) |
-| B-09 | MEDIUM | books | Buku baru selalu stok 1 di server | `add_book_atomic` tidak punya `p_stock_count` | TODO |
+| B-09 | MEDIUM | books | Buku baru selalu stok 1 di server | `add_book_atomic` tidak punya `p_stock_count` | DONE (2026-12-01, overload 14-arg) |
 | B-10 | LOW | loans | Baris pinjaman lama tampil tanpa judul/tanggal pinjam | `getLoans()` `select('*')` mengembalikan baris legacy tanpa `item_name`/`borrowed_at` | DONE (data legacy sudah di-backfill) |
 | B-11 | LOW | auth | `request_library_access` selalu raise (dead code) | signup auto-assign `Member` → `current_user_role() IS NOT NULL` | TODO |
 | B-12 | LOW | storage | Upload cover tidak pernah jalan | bucket `book-covers` tidak ada; UI belum memakai `data:` URL | TODO |
@@ -123,13 +125,18 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 
 ---
 
-### FASE 3 — RPC & data model (butuh ACC, setelah Fase 1)
+### FASE 3 — RPC & data model (DONE 2026-12-01)
 
-- [ ] `add_book_atomic` + `p_stock_count INTEGER DEFAULT 1` (fix B-09)
-- [ ] `update_book_atomic` + `p_stock_count` (opsional, sinkron dengan form edit)
-- [ ] Klien kirim `p_stock_count` saat tambah/ubah buku
-- [ ] Hapus fallback manual insert di `loanService` (atau pertahankan hanya untuk instance tanpa RPC, dengan peringatan)
-- [ ] Verifikasi `RETURNS loans` masih cocok setelah drop kolom legacy
+- [x] `add_book_atomic` + `p_stock_count INT` (fix B-09) — overload baru 14 arg, validasi `>= 1` (`22023`)
+- [x] `update_book_atomic` + `p_stock_count INT` — overload baru 15 arg, stok ditulis di transaksi yang sama
+- [x] Klien kirim `p_stock_count` saat tambah/ubah buku (`libraryService.addBook` / `updateBook`); `syncCloudStockCount` dipertahankan sebagai safety
+- [x] Overload lama (13/14 arg) **tetap ada** agar klien v1.0.6 tidak rusak; overload baru tanpa default arg → tidak ambigu
+- [x] Grant: `REVOKE` dari `PUBLIC, anon`, `GRANT EXECUTE` hanya `authenticated` + `NOTIFY pgrst, 'reload schema'`
+- [x] ACC user + apply `20261201000200_book_stock_rpc.sql` (`db push --linked --yes`)
+- [x] Verifikasi: 4 signature ada (2 lama + 2 baru), ACL hanya `postgres` + `authenticated`
+- [x] Uji RPC (rollback): tambah buku stok `7` → `stock_count=7`; ubah buku stok `2` → `stock_count=2`; tidak ada baris uji tersisa
+- [x] `RETURNS loans` (create_loan_atomic) masih cocok setelah drop kolom legacy — dibuktikan oleh 3 pinjaman nyata yang berhasil dibuat pasca-Fase 1
+- [ ] Fallback manual insert di `loanService` **sengaja dipertahankan** hanya untuk instance tanpa RPC (akan dihapus saat semua instance ≥ v1.0.7)
 
 ---
 
@@ -198,6 +205,10 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | Drift trigger ditemukan & diperbaiki | `pg_trigger` + tes RPC gagal `42703` | migrasi `20261201000100_drop_legacy_loan_date_trigger.sql` applied; trigger `sync_loans_date_columns` hilang | — |
 | 2026-12-01 | Cek sisa data uji | `SELECT count(*) FROM loans`, `pg_proc`, `pg_trigger` | 1 baris (data asli), function debug hilang, trigger hanya `loans_set_owner` | — |
 | 2026-12-01 | Fase 2: matcher error + normalisasi loan + feedback stok | `npm run lint`, `npm test`, `npm run build` | 0 error TS; 149/149 test; build sukses | `9983db7` |
+| 2026-12-01 | Apply migrasi Fase 3 | `npx supabase db push --linked --yes` | `20261201000200_book_stock_rpc.sql` applied | `cacfac0` |
+| 2026-12-01 | Verifikasi signature + grant Fase 3 | `pg_proc` + `proacl` | 4 signature (lama + baru); ACL `postgres=X | authenticated=X` | — |
+| 2026-12-01 | Uji RPC stok (rollback) | `add_book_atomic(...,7)` lalu `update_book_atomic(...,2)` | `stock_after_add=7`, `stock_after_update=2`; rollback bersih | `cacfac0` |
+| 2026-12-01 | Cek data asli pasca-Fase 3 | `count(*) books/loans`, baris uji | 19 buku (stok default semua), 0 baris uji, 3 pinjaman nyata | — |
 
 ---
 
@@ -209,6 +220,8 @@ pembuatan pinjaman gagal** dan **stok tidak tersimpan di server**. **Fase 1 suda
 (2026-12-01): schema direkonsiliasi, data legacy di-backfill, trigger remote-only yang menghalangi
 insert di-drop, dan tes RPC (backdate, stok habis, buku tidak dimiliki) lulus. **Fase 2 juga
 selesai**: matcher error dipersempit, `syncCloudStockCount` tidak lagi diam saat gagal, baris loan
-dinormalisasi, dan 149 unit test lulus. Berikutnya: **Fase 3** (menambahkan `p_stock_count` ke
-`add_book_atomic`/`update_book_atomic`), lalu rilis **v1.0.7**.
+dinormalisasi, dan 149 unit test lulus. **Fase 3 selesai dan sudah di-apply**: `add_book_atomic` /
+`update_book_atomic` kini menerima `p_stock_count` (overload lama tetap ada untuk klien v1.0.6), dan
+uji RPC menulis stok 7 lalu 2 dengan rollback bersih. Berikutnya: **Fase 5** — verifikasi penuh
+(`tsc`, test, build, `cap sync`) lalu rilis **v1.0.7**.
 
