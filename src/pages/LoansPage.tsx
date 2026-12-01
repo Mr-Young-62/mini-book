@@ -30,6 +30,7 @@ import { LibraryService } from '../services/libraryService';
 import { LoanService } from '../services/loanService';
 import { Book, LoanRecord, LoanStatus } from '../types/library';
 import { BookCard } from '../components/BookCard';
+import { DatePicker } from '../components/DatePicker';
 import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import {
@@ -1314,12 +1315,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                       >
                         Tanggal peminjaman
                       </label>
-                      <input
+                      <DatePicker
                         id="loan-date"
-                        type="date"
                         value={loanDate}
-                        onChange={(e) => {
-                          const nextLoanDate = e.target.value;
+                        onChange={(nextLoanDate) => {
                           setLoanDate(nextLoanDate);
                           if (!dueDateTouched && activeDurationDays !== null) {
                             setDueDate(
@@ -1327,7 +1326,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                             );
                           }
                         }}
-                        className="w-full min-h-[48px] px-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface"
+                        ariaLabel="Pilih tanggal peminjaman"
                       />
                     </div>
                     <div>
@@ -1337,15 +1336,15 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                       >
                         Tanggal pengembalian
                       </label>
-                      <input
+                      <DatePicker
                         id="loan-due-date"
-                        type="date"
                         value={dueDate}
-                        onChange={(e) => {
-                          setDueDate(e.target.value);
+                        minDate={loanDate || undefined}
+                        onChange={(nextDueDate) => {
+                          setDueDate(nextDueDate);
                           setDueDateTouched(true);
                         }}
-                        className="w-full min-h-[48px] px-4 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-sm text-on-surface"
+                        ariaLabel="Pilih tanggal pengembalian"
                       />
                     </div>
                   </div>
