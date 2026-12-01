@@ -10,6 +10,7 @@
 > - Project Supabase: `jrlpwmsgptayfymguhnl` (production, dipakai sebagai testing)
 > - Status remote: **Fase 1 sudah di-apply** (2026-12-01). Migrasi `20261201000000` dan
 >   `20261201000100` tercatat di riwayat remote; verifikasi struktur + RPC lulus.
+> - Fase 2 (hardening klien): **DONE** — commit `9983db7`, 149/149 test, build hijau.
 
 ---
 
@@ -60,8 +61,8 @@ Diambil 1 Desember 2026 via `npx supabase db query --remote --read-only`.
 | B-04 | HIGH | loans | Tidak bisa pinjam item non-buku; hard-delete buku gagal | `loans.book_id NOT NULL` + FK `RESTRICT` (migrasi menghendaki nullable + `SET NULL`) | DONE (2026-12-01) |
 | B-05 | HIGH | loans | Stok multi-eksemplar tidak bisa dipinjam >1 | unique index `loans_one_active_loan_per_book` | DONE (2026-12-01) |
 | B-06 | MEDIUM | RPC | Pinjaman bisa dibuat untuk `book_id` yang tidak dimiliki/tidak ada (stock check dilewati diam-diam) | `create_loan_atomic`: `IF FOUND` tanpa `ELSE RAISE` | DONE (2026-12-01) |
-| B-07 | MEDIUM | client | Error schema lain bisa disamarkan sebagai “kolom stok belum ada” | `isMissingStockColumnError` mencocokkan **semua** `42703`/`PGRST204` (loanService) dan message apa pun (libraryService) | TODO |
-| B-08 | MEDIUM | client | User mengira stok tersimpan di cloud padahal hanya lokal | `syncCloudStockCount` tidak memberi sinyal gagal | TODO |
+| B-07 | MEDIUM | client | Error schema lain bisa disamarkan sebagai "kolom stok belum ada" | `isMissingStockColumnError` mencocokkan **semua** `42703`/`PGRST204` (loanService) dan message apa pun (libraryService) | DONE (2026-12-01) |
+| B-08 | MEDIUM | client | User mengira stok tersimpan di cloud padahal hanya lokal | `syncCloudStockCount` tidak memberi sinyal gagal | DONE (2026-12-01, warn + return false) |
 | B-09 | MEDIUM | books | Buku baru selalu stok 1 di server | `add_book_atomic` tidak punya `p_stock_count` | TODO |
 | B-10 | LOW | loans | Baris pinjaman lama tampil tanpa judul/tanggal pinjam | `getLoans()` `select('*')` mengembalikan baris legacy tanpa `item_name`/`borrowed_at` | DONE (data legacy sudah di-backfill) |
 | B-11 | LOW | auth | `request_library_access` selalu raise (dead code) | signup auto-assign `Member` → `current_user_role() IS NOT NULL` | TODO |
@@ -112,12 +113,13 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 
 ### FASE 2 — Hardening klien (bisa dikerjakan tanpa remote)
 
-- [ ] Sempitkan `isMissingStockColumnError` (loanService + libraryService): wajib `message` mengandung `stock_count`
-- [ ] `syncCloudStockCount`: laporkan kegagalan (log/telemetry), jangan diam
-- [ ] `getLoans`: normalisasi baris (fallback `item_name` dari join buku bila perlu, `borrowed_at` dari `created_at`)
-- [ ] Audit `isMissingLoansTableError` agar tidak menelan error lain
-- [ ] Unit test untuk matcher error + normalisasi loan
-- [ ] `npx tsc --noEmit` + `npx vitest run` hijau
+- [x] Sempitkan `isMissingStockColumnError` (loanService + libraryService): wajib `message` mengandung `stock_count` → dipindah ke `src/lib/dbErrors.ts`
+- [x] `syncCloudStockCount`: laporkan kegagalan via `console.warn` + return boolean (tidak lagi diam)
+- [x] `getLoans`: normalisasi baris lewat `normalizeLoanRecord()` (fallback `item_name`/`borrowed_at` dari `created_at`)
+- [x] Audit `isMissingLoansTableError` agar tidak menelan error lain (mis. `column "loans.item_name" does not exist` tidak lagi dianggap tabel hilang)
+- [x] Tambah `isBookNotFoundRpcError` (P0002) + pesan ramah “Buku tidak ditemukan atau bukan milik akun ini.”
+- [x] Unit test untuk matcher error (`dbErrors.test.ts`) + normalisasi loan (`loans.test.ts`)
+- [x] `npx tsc --noEmit` (0 error), `npx vitest run` (149/149), `npm run build` — hijau
 
 ---
 
@@ -195,6 +197,7 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | Tes RPC: stok habis | `create_loan_atomic(book stok 1 yang aktif, …)` + rollback | ditolak `P0001 insufficient stock` | — |
 | 2026-12-01 | Drift trigger ditemukan & diperbaiki | `pg_trigger` + tes RPC gagal `42703` | migrasi `20261201000100_drop_legacy_loan_date_trigger.sql` applied; trigger `sync_loans_date_columns` hilang | — |
 | 2026-12-01 | Cek sisa data uji | `SELECT count(*) FROM loans`, `pg_proc`, `pg_trigger` | 1 baris (data asli), function debug hilang, trigger hanya `loans_set_owner` | — |
+| 2026-12-01 | Fase 2: matcher error + normalisasi loan + feedback stok | `npm run lint`, `npm test`, `npm run build` | 0 error TS; 149/149 test; build sukses | `9983db7` |
 
 ---
 
@@ -204,7 +207,8 @@ Remote database semula mengalami **drift schema**: kolom `books.stock_count` tid
 `loans` masih bentuk lama, sementara kode + RPC sudah memakai bentuk baru. Akibatnya **semua
 pembuatan pinjaman gagal** dan **stok tidak tersimpan di server**. **Fase 1 sudah selesai**
 (2026-12-01): schema direkonsiliasi, data legacy di-backfill, trigger remote-only yang menghalangi
-insert di-drop, dan tes RPC (backdate, stok habis, buku tidak dimiliki) lulus. Berikutnya:
-**Fase 2** hardening klien (matcher error + normalisasi loan), lalu **Fase 3** menambahkan
-`p_stock_count` ke `add_book_atomic`/`update_book_atomic`.
+insert di-drop, dan tes RPC (backdate, stok habis, buku tidak dimiliki) lulus. **Fase 2 juga
+selesai**: matcher error dipersempit, `syncCloudStockCount` tidak lagi diam saat gagal, baris loan
+dinormalisasi, dan 149 unit test lulus. Berikutnya: **Fase 3** (menambahkan `p_stock_count` ke
+`add_book_atomic`/`update_book_atomic`), lalu rilis **v1.0.7**.
 
