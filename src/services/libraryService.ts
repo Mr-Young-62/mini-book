@@ -5,6 +5,7 @@ import {
   ScannedBookMetadata,
 } from '../types/library';
 import { getErrorMessage, getSupabaseErrorMessage } from '../lib/errorMessage';
+import { isMissingStockColumnError } from '../lib/dbErrors';
 import { createId } from '../lib/id';
 import { normalizeStockCount } from '../lib/stock';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -71,18 +72,11 @@ function resolveStockCount(rawBook: { id: string; isbn_13?: string; stock_count?
   return 1;
 }
 
-function isMissingStockColumnError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const code = 'code' in error ? String(error.code) : '';
-  const message = 'message' in error ? String(error.message).toLowerCase() : '';
-  return code === '42703' || code === 'PGRST204' || message.includes('stock_count');
-}
-
-async function syncCloudStockCount(bookId: string, isbn13: string, stockCount: number): Promise<void> {
+async function syncCloudStockCount(bookId: string, isbn13: string, stockCount: number): Promise<boolean> {
   const normalized = normalizeStockCount(stockCount);
   if (!supabase) {
     saveStockOverride(bookId, isbn13, normalized);
-    return;
+    return false;
   }
   const { error } = await supabase
     .from('books')
@@ -91,11 +85,16 @@ async function syncCloudStockCount(bookId: string, isbn13: string, stockCount: n
 
   if (!error) {
     removeStockOverride(bookId, isbn13);
-    return;
+    return true;
   }
   if (isMissingStockColumnError(error)) {
+    // Keep the book usable, but make the drift visible instead of silently
+    // pretending the stock reached the cloud.
     saveStockOverride(bookId, isbn13, normalized);
-    return;
+    console.warn(
+      `Stock for book ${bookId} was saved only on this device because the cloud stock_count column is unavailable: ${getErrorMessage(error)}`,
+    );
+    return false;
   }
   throw new Error(getSupabaseErrorMessage(error));
 }

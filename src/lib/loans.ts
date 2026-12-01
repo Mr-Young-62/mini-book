@@ -1,4 +1,5 @@
 import type { LoanRecord, LoanStatus } from '../types/library';
+import { createId } from './id';
 
 export const loanStatusLabel: Record<LoanStatus, string> = {
   borrowed: 'Dipinjam',
@@ -106,3 +107,46 @@ export function formatShortDateId(dateStr?: string): string {
     year: 'numeric',
   });
 }
+
+/**
+ * Makes a database row safe to render even if it predates the `item_name` /
+ * `borrowed_at` columns (legacy loans) or arrives partially populated.
+ */
+export function normalizeLoanRecord(raw?: Partial<LoanRecord> | null): LoanRecord {
+  const record = raw ?? {};
+  const createdAt =
+    typeof record.created_at === 'string' && record.created_at
+      ? record.created_at
+      : new Date().toISOString();
+  const borrowedAt =
+    typeof record.borrowed_at === 'string' && record.borrowed_at
+      ? record.borrowed_at.slice(0, 10)
+      : createdAt.slice(0, 10);
+  const dueDate =
+    typeof record.due_date === 'string' && record.due_date
+      ? record.due_date.slice(0, 10)
+      : borrowedAt;
+  const itemName =
+    typeof record.item_name === 'string' && record.item_name.trim()
+      ? record.item_name
+      : 'Item';
+  const borrowerName =
+    typeof record.borrower_name === 'string' && record.borrower_name.trim()
+      ? record.borrower_name
+      : '-';
+
+  return {
+    id: record.id ?? createId(),
+    owner_id: record.owner_id,
+    book_id: record.book_id,
+    item_name: itemName,
+    borrower_name: borrowerName,
+    borrowed_at: borrowedAt,
+    due_date: dueDate,
+    returned_at: record.returned_at,
+    notes: record.notes,
+    created_at: createdAt,
+    updated_at: record.updated_at,
+  };
+}
+

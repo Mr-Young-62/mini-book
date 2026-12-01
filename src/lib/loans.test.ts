@@ -5,6 +5,7 @@ import {
   getLoanDuration,
   getLoanStatus,
   loanStatusLabel,
+  normalizeLoanRecord,
 } from './loans';
 
 describe('loans helpers', () => {
@@ -68,5 +69,50 @@ describe('loans helpers', () => {
     expect(info.elapsedDays).toBe(5);
     expect(info.overdueDays).toBe(0);
     expect(info.deadlineLabel).toBe('Sudah dikembalikan');
+  });
+});
+
+describe('normalizeLoanRecord', () => {
+  it('keeps complete rows intact', () => {
+    const loan = normalizeLoanRecord({
+      id: 'l1',
+      item_name: 'Dune',
+      borrower_name: 'Ali',
+      borrowed_at: '2026-11-20',
+      due_date: '2026-11-27',
+      created_at: '2026-11-20T10:00:00.000Z',
+    });
+
+    expect(loan.item_name).toBe('Dune');
+    expect(loan.borrowed_at).toBe('2026-11-20');
+    expect(loan.due_date).toBe('2026-11-27');
+  });
+
+  it('backfills legacy rows that lack item_name and borrowed_at', () => {
+    const loan = normalizeLoanRecord({
+      id: 'legacy',
+      borrower_name: 'kilua',
+      due_date: '2026-12-03',
+      created_at: '2026-11-26T07:35:39.462Z',
+    });
+
+    expect(loan.item_name).toBe('Item');
+    expect(loan.borrowed_at).toBe('2026-11-26');
+    expect(loan.due_date).toBe('2026-12-03');
+  });
+
+  it('fills blank values and slices timestamp inputs', () => {
+    const loan = normalizeLoanRecord({
+      item_name: '   ',
+      borrower_name: '',
+      borrowed_at: '2026-11-20T10:00:00Z',
+      due_date: '2026-11-27T00:00:00Z',
+    });
+
+    expect(loan.item_name).toBe('Item');
+    expect(loan.borrower_name).toBe('-');
+    expect(loan.borrowed_at).toBe('2026-11-20');
+    expect(loan.due_date).toBe('2026-11-27');
+    expect(typeof loan.id).toBe('string');
   });
 });
