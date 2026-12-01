@@ -6,6 +6,7 @@ import {
 } from '../types/library';
 import { getErrorMessage, getSupabaseErrorMessage } from '../lib/errorMessage';
 import { isMissingStockColumnError } from '../lib/dbErrors';
+import { buildCoverObjectPath } from '../lib/covers';
 import { createId } from '../lib/id';
 import { normalizeStockCount } from '../lib/stock';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -146,6 +147,51 @@ function normalizeCoverUrl(url?: string): string | undefined {
   return value.replace(/^http:\/\//i, 'https://');
 }
 
+/**
+ * Uploads an inline (data:) cover to the public bucket and returns its URL.
+ * Remote/empty covers are returned as-is. Upload failures never block saving
+ * the book; the caller falls back to the previous cover (or none).
+ */
+async function resolveCoverUrl(
+  coverUrl: string | undefined,
+  isbn13: string,
+  fallback?: string,
+): Promise<string | undefined> {
+  const normalized = normalizeCoverUrl(coverUrl);
+  if (!normalized) return undefined;
+  if (!normalized.startsWith('data:')) return normalized;
+  if (!supabase) return fallback;
+
+  try {
+    const base64Data = normalized.split(',')[1] || '';
+    const byteCharacters = atob(base64Data);
+    const byteNumbers = new Array(byteCharacters.length);
+    for (let i = 0; i < byteCharacters.length; i++) {
+      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    }
+    const fileBlob = new Blob([new Uint8Array(byteNumbers)], { type: 'image/jpeg' });
+
+    const { data: { session } } = await supabase.auth.getSession();
+    const ownerId = session?.user.id;
+    if (!ownerId) throw new Error('Sesi login tidak ditemukan.');
+
+    const objectPath = buildCoverObjectPath(ownerId, isbn13, createId());
+    const { error } = await supabase.storage.from(COVER_BUCKET).upload(objectPath, fileBlob, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+    if (error) throw error;
+
+    const { data: publicUrlData } = supabase.storage.from(COVER_BUCKET).getPublicUrl(objectPath);
+    return publicUrlData.publicUrl || undefined;
+  } catch (error) {
+    console.warn(
+      `Cover upload failed for ISBN ${isbn13}; the book will be saved without a new cover: ${getErrorMessage(error)}`,
+    );
+    return fallback;
+  }
+}
+
 
 
 export class LibraryService {
@@ -260,36 +306,13 @@ export class LibraryService {
     if (!isValidIsbn(isbn13)) throw new Error('Book ISBN is invalid.');
     if (!metadata.title.trim()) throw new Error('Book title is required.');
     const stockCount = normalizeStockCount(metadata.stockCount);
-    let coverPath: string | undefined;
     const normalizedCover = normalizeCoverUrl(metadata.coverUrl);
+    const coverPath = isSupabaseConfigured
+      ? await resolveCoverUrl(metadata.coverUrl, isbn13)
+      : normalizedCover;
 
     if (isSupabaseConfigured) {
       if (!supabase) throw new Error('Supabase is configured but the client could not be initialized.');
-      if (metadata.coverUrl && metadata.coverUrl.startsWith('data:')) {
-        const base64Data = metadata.coverUrl.split(',')[1];
-        const byteCharacters = atob(base64Data);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const fileBlob = new Blob([byteArray], { type: 'image/jpeg' });
-        // Single filename for upload + public URL: previously Date.now() was called
-        // three times, so getPublicUrl() pointed at a file that was never uploaded.
-        const coverFileName = `${Date.now()}-${metadata.isbn13}.jpg`;
-        const { data, error } = await supabase.storage.from(COVER_BUCKET).upload(
-          coverFileName,
-          fileBlob,
-          { contentType: 'image/jpeg' }
-        );
-        if (error) throw new Error(getSupabaseErrorMessage(error));
-        const { data: publicUrlData } = await supabase.storage.from(COVER_BUCKET).getPublicUrl(
-          coverFileName
-        );
-        coverPath = publicUrlData.publicUrl || `/${COVER_BUCKET}/${coverFileName}`;
-      } else {
-        coverPath = normalizedCover;
-      }
       const { data, error } = await supabase.rpc('add_book_atomic', {
         p_isbn_10: metadata.isbn10 || null,
         p_isbn_13: isbn13,
@@ -323,7 +346,7 @@ export class LibraryService {
           language: metadata.language || 'en',
           page_count: metadata.pageCount,
           stock_count: stockCount,
-          cover_url: coverPath || normalizedCover,
+          cover_url: coverPath,
           metadata_source: metadata.source,
           created_at: new Date().toISOString(),
           authors: metadata.authors.filter(Boolean).map((name, index) => ({
@@ -397,6 +420,9 @@ export class LibraryService {
     if (!metadata.title.trim()) throw new Error('Book title is required.');
 
     const normalizedCover = normalizeCoverUrl(metadata.coverUrl);
+    const coverUrl = isSupabaseConfigured
+      ? await resolveCoverUrl(metadata.coverUrl, isbn13, book.cover_url)
+      : normalizedCover;
     const positiveInt = (value?: number): number | undefined =>
       typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
     const stockCount = normalizeStockCount(metadata.stockCount ?? book.stock_count);
@@ -414,7 +440,7 @@ export class LibraryService {
       publisher: metadata.publisher?.trim()
         ? { id: book.publisher?.id ?? createId(), name: metadata.publisher.trim() }
         : undefined,
-      cover_url: normalizedCover,
+      cover_url: coverUrl,
       metadata_source: 'manual',
       updated_at: new Date().toISOString(),
       authors: metadata.authors.map((name, index) => ({
