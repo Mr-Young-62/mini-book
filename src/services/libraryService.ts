@@ -5,6 +5,7 @@ import {
   ScannedBookMetadata,
 } from '../types/library';
 import { getErrorMessage, getSupabaseErrorMessage } from '../lib/errorMessage';
+import { createId } from '../lib/id';
 import { normalizeStockCount } from '../lib/stock';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { cleanIsbn, isValidIsbn, normalizeToIsbn13 } from './isbnValidator';
@@ -326,11 +327,11 @@ export class LibraryService {
           metadata_source: metadata.source,
           created_at: new Date().toISOString(),
           authors: metadata.authors.filter(Boolean).map((name, index) => ({
-            id: crypto.randomUUID(),
+            id: createId(),
             name,
           })),
           categories: metadata.categories.filter(Boolean).map((name, index) => ({
-            id: crypto.randomUUID(),
+            id: createId(),
             name,
           })),
         },
@@ -344,7 +345,7 @@ export class LibraryService {
     let book = books.find((b) => !b.deleted_at && b.isbn_13 === isbn13);
     if (!book) {
       book = {
-        id: crypto.randomUUID(),
+        id: createId(),
         isbn_10: metadata.isbn10,
         isbn_13: isbn13,
         title: metadata.title,
@@ -354,12 +355,12 @@ export class LibraryService {
         language: metadata.language || 'en',
         page_count: metadata.pageCount,
         stock_count: stockCount,
-        publisher: metadata.publisher ? { id: crypto.randomUUID(), name: metadata.publisher } : undefined,
+        publisher: metadata.publisher ? { id: createId(), name: metadata.publisher } : undefined,
         cover_url: normalizedCover,
         metadata_source: metadata.source,
         created_at: new Date().toISOString(),
-        authors: metadata.authors.filter(Boolean).map((name) => ({ id: crypto.randomUUID(), name })),
-        categories: metadata.categories.filter(Boolean).map((name) => ({ id: crypto.randomUUID(), name })),
+        authors: metadata.authors.filter(Boolean).map((name) => ({ id: createId(), name })),
+        categories: metadata.categories.filter(Boolean).map((name) => ({ id: createId(), name })),
       };
       books.unshift(book);
     } else {
@@ -411,17 +412,17 @@ export class LibraryService {
       page_count: positiveInt(metadata.pageCount),
       stock_count: stockCount,
       publisher: metadata.publisher?.trim()
-        ? { id: book.publisher?.id ?? crypto.randomUUID(), name: metadata.publisher.trim() }
+        ? { id: book.publisher?.id ?? createId(), name: metadata.publisher.trim() }
         : undefined,
       cover_url: normalizedCover,
       metadata_source: 'manual',
       updated_at: new Date().toISOString(),
       authors: metadata.authors.map((name, index) => ({
-        id: book.authors[index]?.id ?? crypto.randomUUID(),
+        id: book.authors[index]?.id ?? createId(),
         name: name.trim(),
       })).filter((author) => author.name),
       categories: metadata.categories.map((name, index) => ({
-        id: book.categories[index]?.id ?? crypto.randomUUID(),
+        id: book.categories[index]?.id ?? createId(),
         name: name.trim(),
       })).filter((category) => category.name),
     };
@@ -661,7 +662,7 @@ export class LibraryService {
 
     const logs = getLocal<ActivityLog[]>(STORAGE_KEY_LOGS, initialLogs);
     const log: ActivityLog = {
-      id: crypto.randomUUID(),
+      id: createId(),
       action,
       entity_type,
       description,

@@ -1,5 +1,6 @@
 import type { CreateLoanInput, LoanRecord } from '../types/library';
 import { getSupabaseErrorMessage } from '../lib/errorMessage';
+import { createId } from '../lib/id';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { normalizeStockCount } from '../lib/stock';
 import { LibraryService } from './libraryService';
@@ -225,7 +226,7 @@ export class LoanService {
 
     const now = new Date().toISOString();
     const newLoan: LoanRecord = {
-      id: crypto.randomUUID(),
+      id: createId(),
       book_id: input.book_id || undefined,
       item_name: itemName,
       borrower_name: borrowerName,

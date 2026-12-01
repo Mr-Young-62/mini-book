@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, CalendarClock, CheckCircle2, X } from 'lucide-react';
+import { createId } from '../lib/id';
 
 export type ToastTone = 'success' | 'loan' | 'warning' | 'error';
 
@@ -81,10 +82,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const notify = useCallback(
     (input: ToastInput) => {
-      const id =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random()}`;
+      const id = createId();
       const durationMs = input.durationMs ?? (input.tone === 'warning' || input.tone === 'error' ? 7500 : 5000);
 
       setToasts((prev) => {
