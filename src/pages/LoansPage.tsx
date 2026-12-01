@@ -23,6 +23,7 @@ import {
   toLocalDateString,
 } from '../lib/loans';
 import { getActiveLoanCountByBook, getBookStockInfo } from '../lib/stock';
+import { getSupabaseErrorMessage } from '../lib/errorMessage';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useSearchShortcut } from '../hooks/useSearchShortcut';
 import { LibraryService } from '../services/libraryService';
@@ -129,9 +130,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       setBooks(bookRows);
     } catch (error) {
       setPageError(
-        error instanceof Error
-          ? error.message
-          : 'Gagal memuat data pinjaman.',
+        getSupabaseErrorMessage(error, 'Gagal memuat data pinjaman.'),
       );
     } finally {
       setLoading(false);
@@ -377,9 +376,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       });
     } catch (error) {
       setFormError(
-        error instanceof Error
-          ? error.message
-          : 'Gagal menyimpan catatan pinjaman.',
+        getSupabaseErrorMessage(error, 'Gagal menyimpan catatan pinjaman.'),
       );
     } finally {
       setSubmitting(false);
@@ -406,10 +403,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({
         },
       });
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Gagal menandai pinjaman dikembalikan.';
+      const message = getSupabaseErrorMessage(
+        error,
+        'Gagal menandai pinjaman dikembalikan.',
+      );
       setPageError(message);
       notify({
         tone: 'error',
@@ -435,9 +432,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       });
     } catch (error) {
       setPageError(
-        error instanceof Error
-          ? error.message
-          : 'Gagal membuka ulang status pinjaman.',
+        getSupabaseErrorMessage(error, 'Gagal membuka ulang status pinjaman.'),
       );
     }
   };
@@ -450,9 +445,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({
       onLoansChanged?.(nextLoans);
     } catch (error) {
       setPageError(
-        error instanceof Error
-          ? error.message
-          : 'Gagal menghapus catatan pinjaman.',
+        getSupabaseErrorMessage(error, 'Gagal menghapus catatan pinjaman.'),
       );
     }
   };

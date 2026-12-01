@@ -1,4 +1,5 @@
 import type { CreateLoanInput, LoanRecord } from '../types/library';
+import { getSupabaseErrorMessage } from '../lib/errorMessage';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { normalizeStockCount } from '../lib/stock';
 import { LibraryService } from './libraryService';
@@ -61,6 +62,20 @@ function isMissingRpcError(error: unknown): boolean {
   );
 }
 
+function isMissingStockColumnError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String(error.code) : '';
+  const message = 'message' in error ? String(error.message).toLowerCase() : '';
+  return code === '42703' || code === 'PGRST204' || message.includes('stock_count');
+}
+
+function isInsufficientStockRpcError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String(error.code) : '';
+  const message = 'message' in error ? String(error.message).toLowerCase() : '';
+  return code === 'P0001' || message.includes('insufficient stock');
+}
+
 function getLocalBookStock(bookId: string): number | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_BOOKS);
@@ -101,7 +116,7 @@ export class LoanService {
         return { loans: (data || []) as LoanRecord[], localFallback: false };
       }
       if (!isMissingLoansTableError(error)) {
-        throw error;
+        throw new Error(getSupabaseErrorMessage(error, 'Gagal memuat data pinjaman.'));
       }
       return { loans: sortLoansNewest(readLocalLoans()), localFallback: true };
     }
@@ -148,9 +163,17 @@ export class LoanService {
         return { loan: rpcData as LoanRecord, localFallback: false };
       }
       // Insufficient stock / validation / not-authenticated from the RPC must
-      // surface; only a *missing* RPC (migration not applied) falls through.
-      if (rpcError && !isMissingRpcError(rpcError) && !isMissingLoansTableError(rpcError)) {
-        throw rpcError;
+      // surface; missing RPC or missing stock_count column (migration pending) falls through.
+      if (rpcError && isInsufficientStockRpcError(rpcError)) {
+        throw new Error('Semua eksemplar buku sedang dipinjam. Tunggu pengembalian atau tambah stok.');
+      }
+      if (
+        rpcError &&
+        !isMissingRpcError(rpcError) &&
+        !isMissingLoansTableError(rpcError) &&
+        !isMissingStockColumnError(rpcError)
+      ) {
+        throw new Error(getSupabaseErrorMessage(rpcError, 'Gagal menyimpan catatan pinjaman.'));
       }
 
       // Fallback (RPC not deployed): manual insert. Re-check stock freshly to
@@ -196,7 +219,7 @@ export class LoanService {
         return { loan: data as LoanRecord, localFallback: false };
       }
       if (error && !isMissingLoansTableError(error)) {
-        throw error;
+        throw new Error(getSupabaseErrorMessage(error, 'Gagal menyimpan catatan pinjaman.'));
       }
     }
 
@@ -254,7 +277,7 @@ export class LoanService {
         return { loan: updated, localFallback: false };
       }
       if (error && !isMissingLoansTableError(error)) {
-        throw error;
+        throw new Error(getSupabaseErrorMessage(error, 'Gagal menandai pinjaman dikembalikan.'));
       }
     }
 
@@ -298,7 +321,7 @@ export class LoanService {
         return { loan: updated, localFallback: false };
       }
       if (error && !isMissingLoansTableError(error)) {
-        throw error;
+        throw new Error(getSupabaseErrorMessage(error, 'Gagal membuka ulang status pinjaman.'));
       }
     }
 
@@ -333,7 +356,7 @@ export class LoanService {
         return { localFallback: false };
       }
       if (!isMissingLoansTableError(error)) {
-        throw error;
+        throw new Error(getSupabaseErrorMessage(error, 'Gagal menghapus catatan pinjaman.'));
       }
     }
 

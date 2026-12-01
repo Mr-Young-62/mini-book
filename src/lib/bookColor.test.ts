@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCorsColorSampleUrl,
   buildCorsColorSampleUrls,
+  canUseDirectCors,
   derivePaletteFromRgb,
   extractPaletteFromPixels,
   FALLBACK_BOOK_PALETTES,
@@ -229,5 +230,13 @@ describe('bookColor utilities', () => {
     expect(sagePalette).not.toBeNull();
     const [sr, sg] = hexToRgb(sagePalette!.cover);
     expect(sg).toBeGreaterThan(sr);
+  });
+
+  it('allows direct CORS only on inline, local, or known CORS-enabled cover hosts', () => {
+    expect(canUseDirectCors('data:image/png;base64,AAA')).toBe(true);
+    expect(canUseDirectCors('https://proj.supabase.co/storage/v1/object/public/book-covers/a.jpg')).toBe(true);
+    expect(canUseDirectCors('https://covers.openlibrary.org/b/id/123-L.jpg')).toBe(true);
+    expect(canUseDirectCors('https://perpustakaan.jakarta.go.id/catalog-dispusip/364858.jpg')).toBe(false);
+    expect(canUseDirectCors(undefined)).toBe(false);
   });
 });

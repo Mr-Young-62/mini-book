@@ -203,6 +203,39 @@ export function normalizeCoverUrl(url?: string): string | undefined {
   return value.replace(/^http:\/\//i, 'https://');
 }
 
+const DIRECT_CORS_HOSTS = new Set([
+  'covers.openlibrary.org',
+  'books.google.com',
+  'books.googleusercontent.com',
+  'images-na.ssl-images-amazon.com',
+  'm.media-amazon.com',
+  'wsrv.nl',
+  'i0.wp.com',
+]);
+
+/**
+ * Returns true only when the image URL is local/inline or hosted on a known
+ * CORS-enabled CDN, avoiding red browser Cross-Origin console errors from
+ * servers that omit Access-Control-Allow-Origin.
+ */
+export function canUseDirectCors(url?: string): boolean {
+  const normalized = normalizeCoverUrl(url);
+  if (!normalized) return false;
+  if (normalized.startsWith('data:') || normalized.startsWith('blob:') || normalized.startsWith('/')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(normalized);
+    if (typeof window !== 'undefined' && parsed.origin === window.location.origin) {
+      return true;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return host.endsWith('.supabase.co') || DIRECT_CORS_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
 function isPrivateOrLocalHostname(hostname: string): boolean {
   const host = hostname.toLowerCase();
   if (
@@ -644,10 +677,12 @@ export async function extractBookPalette(
   let inflight = inflightExtractions.get(normalized);
   if (!inflight) {
     inflight = (async () => {
-      const direct = await loadImageAndExtract(normalized);
-      if (direct) {
-        persistPalette(normalized, direct);
-        return direct;
+      if (canUseDirectCors(normalized)) {
+        const direct = await loadImageAndExtract(normalized);
+        if (direct) {
+          persistPalette(normalized, direct);
+          return direct;
+        }
       }
 
       const includeLocalProxy = Boolean(import.meta.env?.DEV);

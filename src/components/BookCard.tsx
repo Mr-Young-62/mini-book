@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import {
   BookPalette,
+  canUseDirectCors,
   extractBookPalette,
   extractPaletteFromImageElement,
   getCachedBookPalette,
@@ -47,7 +48,7 @@ const BookCardComponent: React.FC<BookCardProps> = ({
   const [activeSrc, setActiveSrc] = useState<string | undefined>(() =>
     normalizeCoverUrl(coverUrl),
   );
-  const [useCors, setUseCors] = useState(true);
+  const [useCors, setUseCors] = useState(() => canUseDirectCors(coverUrl));
   const [triedAlternate, setTriedAlternate] = useState(false);
   const [imgFailed, setImgFailed] = useState(() => !normalizeCoverUrl(coverUrl));
   const [fitMode, setFitMode] = useState<'contain' | 'cover'>('contain');
@@ -71,7 +72,7 @@ const BookCardComponent: React.FC<BookCardProps> = ({
     cancelIdleRef.current = null;
     const normalized = normalizeCoverUrl(coverUrl);
     setActiveSrc(normalized);
-    setUseCors(true);
+    setUseCors(canUseDirectCors(normalized));
     setTriedAlternate(false);
     setImgFailed(!normalized);
     setFitMode('contain');
@@ -122,7 +123,7 @@ const BookCardComponent: React.FC<BookCardProps> = ({
     const alt = normalizeCoverUrl(alternateCoverUrl);
     if (!triedAlternate && alt && alt !== activeSrc) {
       setTriedAlternate(true);
-      setUseCors(true);
+      setUseCors(canUseDirectCors(alt));
       setActiveSrc(alt);
       setImgFailed(false);
       return;
@@ -242,6 +243,12 @@ const BookCardComponent: React.FC<BookCardProps> = ({
               }
               if (useCors) {
                 schedulePaletteSample(imgEl, activeSrc);
+              } else if (activeSrc && !getCachedBookPalette(activeSrc)) {
+                void extractBookPalette(activeSrc, paletteSeed).then((resolved) => {
+                  if (mountedRef.current) {
+                    setPalette(resolved);
+                  }
+                });
               }
             }}
             onError={handleImageError}
