@@ -304,6 +304,7 @@ export class LibraryService {
         p_metadata_source: metadata.source,
         p_authors: metadata.authors.filter(Boolean),
         p_categories: metadata.categories.filter(Boolean),
+        p_stock_count: stockCount,
       });
       if (error) throw new Error(getSupabaseErrorMessage(error));
       if (!data?.book_id) {
@@ -443,6 +444,7 @@ export class LibraryService {
         p_metadata_source: updated.metadata_source || 'manual',
         p_authors: updated.authors.map((author) => author.name),
         p_categories: updated.categories.map((category) => category.name),
+        p_stock_count: stockCount,
       });
       if (error) throw new Error(getSupabaseErrorMessage(error));
       await syncCloudStockCount(book.id, isbn13, stockCount);
