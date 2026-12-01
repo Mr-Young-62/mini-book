@@ -15,6 +15,7 @@
 >   `cacfac0`); 2 overload baru + overload lama tetap ada; uji RPC tambah/ubah stok lulus.
 > - Fase 4 (keamanan): audit remote selesai (Edge Functions + migration history + bucket). Bucket
 >   cover + policy per-owner **applied & teruji** 2026-12-01. Rotasi key = aksi user.
+> - Audit keamanan menyeluruh (read-only): `docs/reports/SECURITY-AUDIT-2026-12-01.md`.
 
 ---
 
@@ -158,6 +159,11 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 - [x] Verifikasi migration history remote: **32/32 sinkron** (`migration list --linked`), tidak ada pending
 - [ ] Pastikan `UPDATE_PUSH_SECRET` dirotasi bila pernah terekspos
 - [ ] Verifikasi pengaturan dashboard Auth (signup/konfirmasi email) — tidak bisa dicek dari repo
+- [x] Audit keamanan menyeluruh (read-only) → `docs/reports/SECURITY-AUDIT-2026-12-01.md`
+- [ ] Revoke grant `TRUNCATE/TRIGGER/REFERENCES/MAINTAIN` dari `anon`/`authenticated` (migrasi baru, butuh ACC)
+- [ ] Revoke EXECUTE fungsi trigger (`handle_new_auth_user`, `set_loan_owner`, `rls_auto_enable`) dari `PUBLIC, anon, authenticated`
+- [ ] Aktifkan GitHub secret scanning + Dependabot, tambah `permissions: contents: read` di `ci.yml`
+- [ ] `npm audit fix` + pindahkan build tool ke `devDependencies`
 
 ---
 
@@ -229,6 +235,7 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | Fase 4: apply bucket cover | `npx supabase db push --linked --yes` | `20261201000300_book_covers_bucket.sql` applied | — |
 | 2026-12-01 | Fase 4: verifikasi bucket + policy | `storage.buckets`, `pg_policies` | bucket publik 5 MB (`jpeg/png/webp`); 3 policy `authenticated` untuk folder owner | — |
 | 2026-12-01 | Fase 4: uji RLS storage (rollback) | insert `storage.objects` sebagai `authenticated` | folder sendiri lolos; folder user lain ditolak `42501`; 0 objek uji tersisa | — |
+| 2026-12-01 | Audit keamanan menyeluruh (read-only) | query RLS/ACL/fungsi + `npm audit` + cek workflow/Android/CSP | tidak ada temuan kritis di app/RLS; P0 = rotasi key bocor; P1 = grant berlebih & trigger function | — |
 
 ---
 
