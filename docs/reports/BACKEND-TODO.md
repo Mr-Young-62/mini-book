@@ -8,7 +8,8 @@
 > - HEAD saat audit: `8e44626` (`fix: fall back when crypto.randomUUID is unavailable`)
 > - Rilis terakhir: **v1.0.6** (Android + Desktop + Web sukses)
 > - Project Supabase: `jrlpwmsgptayfymguhnl` (production, dipakai sebagai testing)
-> - Status remote: **belum ada perubahan apa pun dari sesi ini** (semua query read-only).
+> - Status remote: **Fase 1 sudah di-apply** (2026-12-01). Migrasi `20261201000000` dan
+>   `20261201000100` tercatat di riwayat remote; verifikasi struktur + RPC lulus.
 
 ---
 
@@ -25,7 +26,7 @@
 
 ---
 
-## 1. Fakta live remote (bukti audit, read-only)
+## 1. Fakta live remote saat audit (SEBELUM Fase 1)
 
 Diambil 1 Desember 2026 via `npx supabase db query --remote --read-only`.
 
@@ -53,21 +54,22 @@ Diambil 1 Desember 2026 via `npx supabase db query --remote --read-only`.
 
 | ID | Severity | Area | Gejala | Root cause | Status |
 |---|---|---|---|---|---|
-| B-01 | **CRITICAL** | loans | Simpan pinjaman selalu gagal: “Gagal menyimpan catatan pinjaman.” | Remote `loans` tidak punya `item_name`/`borrowed_at`; RPC & insert klien menulis kolom itu. RPC juga `SELECT b.stock_count` yang tidak ada → 42703, jatuh ke fallback insert yang juga 42703/PGRST204 | IN PROGRESS (Fase 1) |
-| B-02 | **CRITICAL** | books/stok | Stok tidak konsisten antar perangkat; stok “hilang” setelah reload di HP lain | `books.stock_count` absen; `syncCloudStockCount` menelan error dan menyimpan override di `localStorage` | IN PROGRESS (Fase 1) |
-| B-03 | HIGH | loans | Pinjaman bertanggal mundur (backdate) ditolak DB | constraint legacy `due_date >= loan_date` + `loans_return_date_check` | IN PROGRESS (Fase 1) |
-| B-04 | HIGH | loans | Tidak bisa pinjam item non-buku; hard-delete buku gagal | `loans.book_id NOT NULL` + FK `RESTRICT` (migrasi menghendaki nullable + `SET NULL`) | IN PROGRESS (Fase 1) |
-| B-05 | HIGH | loans | Stok multi-eksemplar tidak bisa dipinjam >1 | unique index `loans_one_active_loan_per_book` | IN PROGRESS (Fase 1) |
-| B-06 | MEDIUM | RPC | Pinjaman bisa dibuat untuk `book_id` yang tidak dimiliki/tidak ada (stock check dilewati diam-diam) | `create_loan_atomic`: `IF FOUND` tanpa `ELSE RAISE` | IN PROGRESS (Fase 1) |
+| B-01 | **CRITICAL** | loans | Simpan pinjaman selalu gagal: “Gagal menyimpan catatan pinjaman.” | Remote `loans` tidak punya `item_name`/`borrowed_at`; RPC & insert klien menulis kolom itu. RPC juga `SELECT b.stock_count` yang tidak ada → 42703, jatuh ke fallback insert yang juga 42703/PGRST204 | DONE (2026-12-01) |
+| B-02 | **CRITICAL** | books/stok | Stok tidak konsisten antar perangkat; stok “hilang” setelah reload di HP lain | `books.stock_count` absen; `syncCloudStockCount` menelan error dan menyimpan override di `localStorage` | DONE (2026-12-01) |
+| B-03 | HIGH | loans | Pinjaman bertanggal mundur (backdate) ditolak DB | constraint legacy `due_date >= loan_date` + `loans_return_date_check` | DONE (2026-12-01) |
+| B-04 | HIGH | loans | Tidak bisa pinjam item non-buku; hard-delete buku gagal | `loans.book_id NOT NULL` + FK `RESTRICT` (migrasi menghendaki nullable + `SET NULL`) | DONE (2026-12-01) |
+| B-05 | HIGH | loans | Stok multi-eksemplar tidak bisa dipinjam >1 | unique index `loans_one_active_loan_per_book` | DONE (2026-12-01) |
+| B-06 | MEDIUM | RPC | Pinjaman bisa dibuat untuk `book_id` yang tidak dimiliki/tidak ada (stock check dilewati diam-diam) | `create_loan_atomic`: `IF FOUND` tanpa `ELSE RAISE` | DONE (2026-12-01) |
 | B-07 | MEDIUM | client | Error schema lain bisa disamarkan sebagai “kolom stok belum ada” | `isMissingStockColumnError` mencocokkan **semua** `42703`/`PGRST204` (loanService) dan message apa pun (libraryService) | TODO |
 | B-08 | MEDIUM | client | User mengira stok tersimpan di cloud padahal hanya lokal | `syncCloudStockCount` tidak memberi sinyal gagal | TODO |
 | B-09 | MEDIUM | books | Buku baru selalu stok 1 di server | `add_book_atomic` tidak punya `p_stock_count` | TODO |
-| B-10 | LOW | loans | Baris pinjaman lama tampil tanpa judul/tanggal pinjam | `getLoans()` `select('*')` mengembalikan baris legacy tanpa `item_name`/`borrowed_at` | TODO |
+| B-10 | LOW | loans | Baris pinjaman lama tampil tanpa judul/tanggal pinjam | `getLoans()` `select('*')` mengembalikan baris legacy tanpa `item_name`/`borrowed_at` | DONE (data legacy sudah di-backfill) |
 | B-11 | LOW | auth | `request_library_access` selalu raise (dead code) | signup auto-assign `Member` → `current_user_role() IS NOT NULL` | TODO |
 | B-12 | LOW | storage | Upload cover tidak pernah jalan | bucket `book-covers` tidak ada; UI belum memakai `data:` URL | TODO |
 | B-13 | LOW | edge | Rate limit tidak global antar isolate | limiter in-memory | WONTFIX (dokumentasikan) |
 | B-14 | HIGH (security) | secrets | Key pernah bocor & belum dirotasi | riwayat git + `.env` lama | BLOCKED (aksi user) |
 | B-15 | INFO | roles | Hanya `Administrator`; `Owner`/`Librarian`/`Member` tidak terpakai di data | seed/registrasi | WONTFIX (by design sementara) |
+| B-16 | **CRITICAL** | loans trigger | Setelah kolom legacy di-drop, semua insert pinjaman gagal `42703 record "new" has no field "loaned_at"` | trigger remote-only `sync_loans_date_columns` (tidak ada di riwayat migrasi) | DONE (migrasi `20261201000100`) |
 
 Catatan: katalog privat per-user **bukan bug** (README). `has_role('Administrator')` sudah mencakup Owner/Super Admin di remote.
 
@@ -92,15 +94,17 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
   - [x] `CREATE OR REPLACE FUNCTION create_loan_atomic` dengan `RAISE` bila `p_book_id` diisi tapi buku tidak ditemukan/tidak dimiliki (fix B-06, `ERRCODE=P0002` agar tidak tertukar dengan stok `P0001`)
   - [x] `NOTIFY pgrst, 'reload schema';`
 - [x] Review migrasi — Docker tidak tersedia di mesin ini, jadi tidak ada dry-run lokal; review manual selesai (urutan backfill → constraint → drop kolom sudah benar; tidak ada trigger di `loans`)
-- [ ] **ACC user** → apply ke remote (`supabase db push` atau SQL via dashboard)
-- [ ] Verifikasi pasca-apply:
-  - [ ] `information_schema.columns` menunjukkan `stock_count`, `item_name`, `borrowed_at`
-  - [ ] `pg_constraint` hanya menyisakan `loans_due_after_borrowed`
-  - [ ] `pg_indexes` tanpa `loans_one_active_loan_per_book`
-  - [ ] Insert pinjaman backdate via RPC berhasil
-  - [ ] Pinjaman kedua untuk buku stok 1 ditolak dengan pesan stok
-  - [ ] `book_id` palsu ditolak dengan `RAISE`
-- [ ] Update `docs/reports/PROGRESS.md` / `PENDING-CHECKS.md` bila relevan
+- [x] **ACC user** → apply ke remote (`supabase db push --linked --yes`) — **DONE 2026-12-01**
+- [x] Verifikasi pasca-apply:
+  - [x] `information_schema.columns` menunjukkan `stock_count` (NOT NULL default 1), `item_name` (NOT NULL), `borrowed_at` (NOT NULL); `loaned_at`/`loan_date`/`return_date` hilang
+  - [x] Constraint `loans`: hanya `loans_due_after_borrowed` + `loans_book_id_fkey` (`ON DELETE SET NULL`); `books_stock_count_check` ada
+  - [x] `pg_indexes` tanpa `loans_one_active_loan_per_book`; `idx_loans_book_active` ditambahkan
+  - [x] Insert pinjaman backdate via RPC berhasil (`borrowed_at 2026-11-28`, `due_date 2026-12-04`), lalu di-rollback
+  - [x] Pinjaman kedua untuk buku stok 1 ditolak `P0001 insufficient stock`
+  - [x] `book_id` palsu/tidak dimiliki ditolak `P0002 book not found or not owned by caller`
+- [x] **Temuan saat verifikasi:** remote punya trigger `sync_loans_date_columns` (tidak ada di riwayat migrasi) yang menulis `NEW.loaned_at` → insert pinjaman gagal `42703`. Dibuat migrasi tambahan `20261201000100_drop_legacy_loan_date_trigger.sql` untuk drop trigger + function. Setelah itu tes RPC lulus.
+- [x] Update dokumentasi status (`docs/reports/BACKEND-TODO.md`; `PROGRESS.md`/`PENDING-CHECKS.md` tidak diubah karena isinya sudah tercakup di sini)
+- [x] Cek tidak ada sisa data uji: `loans` tetap 1 baris, function `_debug_stock` tidak ada, trigger tersisa hanya `loans_set_owner`
 
 **Bukti selesai:** output query + commit hash migrasi.
 
@@ -161,6 +165,7 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | `request_library_access` dianggap dead code | signup auto-assign `Member` |
 | 2026-12-01 | `loans_one_active_loan_per_book` harus dihapus | bentrok dengan stok multi-eksemplar |
 | 2026-12-01 | Rate limiter in-memory diterima | cukup untuk skala sekarang; dokumentasikan |
+| 2026-12-01 | Trigger `sync_loans_date_columns` di-drop, bukan ditulis ulang | kolom legacy yang ia sinkronkan sudah dihapus; `borrowed_at`/`returned_at` kini ditulis langsung |
 
 ---
 
@@ -172,7 +177,6 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | Build iOS native | butuh macOS + Xcode | jalankan di Mac |
 | Rotasi secret | akses dashboard Google/Supabase/Gemini | rotasi manual |
 | Pengaturan Auth dashboard | tidak terlihat dari repo | cek di dashboard Supabase |
-| Apply migrasi remote | butuh ACC | balas “acc fase 1” |
 
 ---
 
@@ -183,13 +187,24 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | Audit remote (read-only) | `npx supabase db query --remote --read-only ...` | `books.stock_count` absen; `loans` legacy; RPC menulis kolom yang tidak ada | — |
 | 2026-12-01 | Baseline rilis v1.0.6 | `gh run list`, `curl latest.json`, `apksigner verify` | APK versionCode `1000006`, signature manifest valid, sertifikat sama dengan v1.0.5 (`3da408f0…`) | tag `v1.0.6` |
 | 2026-12-01 | Baseline lokal | `tsc`, `vitest`, `build`, `cap sync`, `assembleRelease` | semua lulus (141/141 test) | `8e44626` |
-| 2026-12-01 | Migrasi Fase 1 dibuat + review manual | — | `20261201000000_reconcile_loans_and_stock.sql` siap; belum di-apply ke remote (menunggu ACC) | (lihat commit berikutnya) |
+| 2026-12-01 | Migrasi Fase 1 dibuat + review manual | — | `20261201000000_reconcile_loans_and_stock.sql` siap | `bece61a` |
+| 2026-12-01 | Apply migrasi Fase 1 | `npx supabase db push --linked --yes` | `20261201000000_reconcile_loans_and_stock.sql` applied | — |
+| 2026-12-01 | Verifikasi struktur | `information_schema.columns`, `pg_constraint`, `pg_indexes` | `stock_count/item_name/borrowed_at` ada & NOT NULL; constraint legacy hilang; unique index legacy hilang; FK `SET NULL` | — |
+| 2026-12-01 | Tes RPC: buku tidak dimiliki | `create_loan_atomic(gen_random_uuid(), …)` + rollback | ditolak `P0002 book not found or not owned by caller` | — |
+| 2026-12-01 | Tes RPC: backdate | `create_loan_atomic(book, …, CURRENT_DATE-3, CURRENT_DATE+3)` + rollback | berhasil, `borrowed_at 2026-11-28` | — |
+| 2026-12-01 | Tes RPC: stok habis | `create_loan_atomic(book stok 1 yang aktif, …)` + rollback | ditolak `P0001 insufficient stock` | — |
+| 2026-12-01 | Drift trigger ditemukan & diperbaiki | `pg_trigger` + tes RPC gagal `42703` | migrasi `20261201000100_drop_legacy_loan_date_trigger.sql` applied; trigger `sync_loans_date_columns` hilang | — |
+| 2026-12-01 | Cek sisa data uji | `SELECT count(*) FROM loans`, `pg_proc`, `pg_trigger` | 1 baris (data asli), function debug hilang, trigger hanya `loans_set_owner` | — |
 
 ---
 
 ## 7. Ringkasan satu paragraf
 
-Remote database mengalami **drift schema**: kolom `books.stock_count` tidak ada dan tabel `loans`
-masih bentuk lama, sementara kode + RPC sudah memakai bentuk baru. Akibatnya **semua pembuatan
-pinjaman gagal** dan **stok tidak tersimpan di server**. Perbaikan harus dimulai dari migrasi
-rekonsiliasi schema (Fase 1), lalu hardening klien (Fase 2) dan penyesuaian RPC stok (Fase 3).
+Remote database semula mengalami **drift schema**: kolom `books.stock_count` tidak ada dan tabel
+`loans` masih bentuk lama, sementara kode + RPC sudah memakai bentuk baru. Akibatnya **semua
+pembuatan pinjaman gagal** dan **stok tidak tersimpan di server**. **Fase 1 sudah selesai**
+(2026-12-01): schema direkonsiliasi, data legacy di-backfill, trigger remote-only yang menghalangi
+insert di-drop, dan tes RPC (backdate, stok habis, buku tidak dimiliki) lulus. Berikutnya:
+**Fase 2** hardening klien (matcher error + normalisasi loan), lalu **Fase 3** menambahkan
+`p_stock_count` ke `add_book_atomic`/`update_book_atomic`.
+
