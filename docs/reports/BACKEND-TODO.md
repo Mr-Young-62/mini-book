@@ -13,6 +13,8 @@
 > - Fase 2 (hardening klien): **DONE** — commit `9983db7`, 149/149 test, build hijau.
 > - Fase 3 (RPC stok): **DONE** — migrasi `20261201000200` **applied** 2026-12-01 (commit
 >   `cacfac0`); 2 overload baru + overload lama tetap ada; uji RPC tambah/ubah stok lulus.
+> - Fase 4 (keamanan): audit remote selesai (Edge Functions + migration history + bucket). Bucket
+>   cover + path upload aman siap di commit `a486e44`, **menunggu ACC apply**. Rotasi key = aksi user.
 
 ---
 
@@ -67,8 +69,8 @@ Diambil 1 Desember 2026 via `npx supabase db query --remote --read-only`.
 | B-08 | MEDIUM | client | User mengira stok tersimpan di cloud padahal hanya lokal | `syncCloudStockCount` tidak memberi sinyal gagal | DONE (2026-12-01, warn + return false) |
 | B-09 | MEDIUM | books | Buku baru selalu stok 1 di server | `add_book_atomic` tidak punya `p_stock_count` | DONE (2026-12-01, overload 14-arg) |
 | B-10 | LOW | loans | Baris pinjaman lama tampil tanpa judul/tanggal pinjam | `getLoans()` `select('*')` mengembalikan baris legacy tanpa `item_name`/`borrowed_at` | DONE (data legacy sudah di-backfill) |
-| B-11 | LOW | auth | `request_library_access` selalu raise (dead code) | signup auto-assign `Member` → `current_user_role() IS NOT NULL` | TODO |
-| B-12 | LOW | storage | Upload cover tidak pernah jalan | bucket `book-covers` tidak ada; UI belum memakai `data:` URL | TODO |
+| B-11 | LOW | auth | `request_library_access` selalu raise (dead code) | signup auto-assign `Member` → `current_user_role() IS NOT NULL` | WONTFIX (2026-12-01, dipertahankan: fallback akun tanpa role + UI admin `list_library_access_requests` dipakai) |
+| B-12 | LOW | storage | Upload cover tidak pernah jalan | bucket `book-covers` tidak ada; UI belum memakai `data:` URL | IN PROGRESS (2026-12-01, migrasi `20261201000300` siap; butuh ACC apply) |
 | B-13 | LOW | edge | Rate limit tidak global antar isolate | limiter in-memory | WONTFIX (dokumentasikan) |
 | B-14 | HIGH (security) | secrets | Key pernah bocor & belum dirotasi | riwayat git + `.env` lama | BLOCKED (aksi user) |
 | B-15 | INFO | roles | Hanya `Administrator`; `Owner`/`Librarian`/`Member` tidak terpakai di data | seed/registrasi | WONTFIX (by design sementara) |
@@ -143,9 +145,16 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 ### FASE 4 — Kebersihan keamanan & operasional (aksi user / keputusan)
 
 - [ ] Rotasi secret: Supabase publishable key, `VITE_GOOGLE_BOOKS_API_KEY`, `GEMINI_API_KEY`, token CLI, isi `.env`
+  - [x] Hapus `GEMINI_API_KEY` + `VITE_GOOGLE_BOOKS_API_KEY` dari `.env` lokal (tidak dipakai kode)
+  - [ ] Rotasi/revoke key lama di Google Cloud Console + AI Studio (repo **PUBLIC**, key ada di riwayat `.env`)
+  - [ ] Set `GOOGLE_BOOKS_API_KEY` baru sebagai Supabase secret + deploy ulang `book-metadata`
 - [ ] Rotasi password keystore lokal (`changeit`) — atau hapus keystore lokal agar tidak dipakai
-- [ ] Putuskan `request_library_access`: hapus RPC/UI (dead) atau ubah alur signup
-- [ ] Putuskan storage cover: buat bucket `book-covers` + policy, atau hapus jalur upload mati
+  - Catatan: keystore **tidak pernah masuk repo** (tidak ada di riwayat); prioritas lebih rendah dari key API. Ganti password berarti re-encode `ANDROID_KEYSTORE_BASE64` + update `ANDROID_KEYSTORE_PASSWORD` di CI.
+- [x] Putuskan `request_library_access`: **dipertahankan** — masih berfungsi untuk akun legacy tanpa role, dan UI admin memakai `list_library_access_requests`
+- [x] Putuskan storage cover: buat bucket `book-covers` + policy tulis per-owner (`<uid>/...`), publik untuk baca
+- [x] Klien upload cover ke folder owner + kegagalan upload tidak lagi membatalkan simpan buku
+- [x] Audit ulang Edge Functions remote (2026-12-01): hanya `book-metadata` (`verify_jwt=true`) dan `send-update-push` (`verify_jwt=false`, shared secret). Fungsi lama `admin`/`reports` **sudah tidak ada**.
+- [x] Verifikasi migration history remote: **32/32 sinkron** (`migration list --linked`), tidak ada pending
 - [ ] Pastikan `UPDATE_PUSH_SECRET` dirotasi bila pernah terekspos
 - [ ] Verifikasi pengaturan dashboard Auth (signup/konfirmasi email) — tidak bisa dicek dari repo
 
@@ -175,6 +184,9 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | `loans_one_active_loan_per_book` harus dihapus | bentrok dengan stok multi-eksemplar |
 | 2026-12-01 | Rate limiter in-memory diterima | cukup untuk skala sekarang; dokumentasikan |
 | 2026-12-01 | Trigger `sync_loans_date_columns` di-drop, bukan ditulis ulang | kolom legacy yang ia sinkronkan sudah dihapus; `borrowed_at`/`returned_at` kini ditulis langsung |
+| 2026-12-01 | `request_library_access` **dipertahankan** | bukan dead code untuk akun tanpa role; UI admin memakai `list_library_access_requests` |
+| 2026-12-01 | Bucket `book-covers` publik + policy tulis per folder `<uid>/...` | cover harus bisa dibaca lintas perangkat; tulis dibatasi owner agar tidak saling timpa |
+| 2026-12-01 | Kegagalan upload cover **tidak** membatalkan simpan buku | katalog tetap bisa jalan walau storage bermasalah; user diberi `console.warn` |
 
 ---
 
@@ -209,6 +221,10 @@ Tujuan: pinjaman & stok benar-benar jalan di server. Ini memblokir hampir semua 
 | 2026-12-01 | Verifikasi signature + grant Fase 3 | `pg_proc` + `proacl` | 4 signature (lama + baru); ACL `postgres=X | authenticated=X` | — |
 | 2026-12-01 | Uji RPC stok (rollback) | `add_book_atomic(...,7)` lalu `update_book_atomic(...,2)` | `stock_after_add=7`, `stock_after_update=2`; rollback bersih | `cacfac0` |
 | 2026-12-01 | Cek data asli pasca-Fase 3 | `count(*) books/loans`, baris uji | 19 buku (stok default semua), 0 baris uji, 3 pinjaman nyata | — |
+| 2026-12-01 | Fase 4: audit Edge Functions remote | `functions list` | hanya `book-metadata` + `send-update-push`; `admin`/`reports` sudah tidak ada | — |
+| 2026-12-01 | Fase 4: verifikasi migrasi remote | `migration list --linked` | 32 lokal = 32 remote, tidak ada pending | — |
+| 2026-12-01 | Fase 4: cek bucket storage | `SELECT * FROM storage.buckets` | 0 bucket → upload cover pasti gagal | — |
+| 2026-12-01 | Fase 4: siapkan bucket cover + path aman | `tsc`, `vitest` (154/154), `build` | 0 error; test `buildCoverObjectPath` lulus | `a486e44` |
 
 ---
 
@@ -222,6 +238,10 @@ insert di-drop, dan tes RPC (backdate, stok habis, buku tidak dimiliki) lulus. *
 selesai**: matcher error dipersempit, `syncCloudStockCount` tidak lagi diam saat gagal, baris loan
 dinormalisasi, dan 149 unit test lulus. **Fase 3 selesai dan sudah di-apply**: `add_book_atomic` /
 `update_book_atomic` kini menerima `p_stock_count` (overload lama tetap ada untuk klien v1.0.6), dan
-uji RPC menulis stok 7 lalu 2 dengan rollback bersih. Berikutnya: **Fase 5** — verifikasi penuh
-(`tsc`, test, build, `cap sync`) lalu rilis **v1.0.7**.
+uji RPC menulis stok 7 lalu 2 dengan rollback bersih. **Fase 4** sudah diaudit: remote hanya punya
+2 Edge Function (fungsi lama `admin`/`reports` hilang), riwayat migrasi 32/32 sinkron, dan tidak ada
+bucket storage — penyebab upload cover gagal. Perbaikannya (bucket `book-covers` + policy tulis
+per-owner + path `<uid>/...`) sudah siap di commit `a486e44` dan menunggu ACC apply. Rotasi key
+Google/Gemini tetap aksi user karena repo publik. Berikutnya: apply migrasi cover, lalu **Fase 5** —
+verifikasi penuh dan rilis **v1.0.7**.
 

@@ -11,16 +11,31 @@
 > **Aturan emas:** tidak ada tindakan destruktif atau perubahan remote tanpa persetujuan eksplisit.
 > Database testing **tidak** boleh dihapus atau di-reset tanpa persetujuan.
 
+> **UPDATE 2026-12-01 (backend):**
+>
+> - Repo **PUBLIC** (`Mr-Young-62/mini-book`). `.env` yang memuat `GEMINI_API_KEY` dan
+>   `VITE_GOOGLE_BOOKS_API_KEY` pernah ter-commit (`c64df66`, `534a3ac`) → **kedua key wajib
+>   dirotasi/revoke**. `.env` lokal sudah dibersihkan dari kedua key itu.
+> - **§6 Edge Functions: TERVERIFIKASI.** Remote hanya punya `book-metadata` (`verify_jwt=true`)
+>   dan `send-update-push` (`verify_jwt=false` + `UPDATE_PUSH_SECRET`). `admin`/`reports` sudah
+>   tidak ada → F1/F2 selesai.
+> - **§7 migrasi 0 byte: SELESAI.** File 0 byte sudah tidak ada; total migrasi lokal 32 file.
+> - **§8 migration history: TERVERIFIKASI.** 32/32 sinkron dengan remote, tidak ada pending.
+> - **§2 rotasi key: BELUM (aksi user).** Urutan aman: buat key baru → `secrets set` → deploy ulang
+>   `book-metadata` → revoke key lama → (opsional) bersihkan riwayat.
+> - Keystore `android/app/release.keystore` **tidak pernah** masuk git history; password lemah
+>   sebaiknya diganti setelah rilis berikutnya (butuh update 2 secret CI).
+
 ---
 
 ## 0. Ringkasan prioritas
 
 | # | Prioritas | Terkait | Status |
 |---|---|---|---|
-| 1 | Rotasi credential yang terekspos | §1, §2, §3, §4 | **IN PROGRESS** |
-| 2 | Pengamanan dan pembersihan Edge Functions lama | §6 | **IN PROGRESS** |
-| 3 | Pembersihan Git history setelah credential lama tidak aktif | §5 | **IN PROGRESS** |
-| 4 | Verifikasi migrasi dan database testing | §7, §8 | **IN PROGRESS** |
+| 1 | Rotasi credential yang terekspos | §1, §2, §3, §4 | **IN PROGRESS** (aksi user) |
+| 2 | Pengamanan dan pembersihan Edge Functions lama | §6 | **DONE** (2026-12-01: `admin`/`reports` tidak ada) |
+| 3 | Pembersihan Git history setelah credential lama tidak aktif | §5 | **IN PROGRESS** (menunggu rotasi) |
+| 4 | Verifikasi migrasi dan database testing | §7, §8 | **DONE** (2026-12-01: 32/32 sinkron, no 0-byte) |
 | 5 | Finalisasi Phase 0 sebelum Phase 1 | §9 | **IN PROGRESS** |
 
 **Urutan wajib:** rotasi (§2–4) → **setelah key lama mati** → bersihkan riwayat (§5) → migrasi (§7–8) → Phase 1 (§9).
@@ -57,8 +72,9 @@
 
 ### 1.3 Catatan penting
 
-- **Nilai asli `.env` masih ada di disk** (882 byte). File sudah ter-ignore (`.gitignore:7`) dan
-  ter-stage sebagai penghapusan (`D `), tetapi file fisiknya belum dihapus.
+- **Nilai asli `.env` sudah dibersihkan (2026-12-01)** dari `GEMINI_API_KEY` dan
+  `VITE_GOOGLE_BOOKS_API_KEY`; tersisa `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, dan
+  `APP_URL`. Kedua key lama tetap ada di riwayat Git dan **wajib di-revoke**.
 - `sb_publishable_…` memang dirancang publik untuk klien Supabase — kebocoran bukan insiden tersendiri,
   tetapi tetap masuk daftar tinjauan karena ikut ter-commit.
 - Key Google **ikut masuk ke bundle browser/APK lama** (Vite menanam semua `VITE_*`). APK yang sudah
@@ -490,9 +506,9 @@ Urutan timestamp `000000` → `000400` **benar**. 6 migrasi lama **tidak berubah
 | 3 | Pindah Google key ke Edge secret | **IN PROGRESS** | §2 |
 | 4 | Verifikasi app pakai credential baru | **IN PROGRESS** | §2, §3 |
 | 5 | Backup & rewrite Git history | **IN PROGRESS** | §2 + persetujuan |
-| 6 | Verifikasi deployment Edge Functions | **IN PROGRESS** | **Token Supabase** |
-| 7 | Penanganan migrasi 0 byte | **IN PROGRESS** | Keputusan user |
-| 8 | Verifikasi migration history remote | **IN PROGRESS** | **Token Supabase** |
+| 6 | Verifikasi deployment Edge Functions | **DONE** (2026-12-01) | — |
+| 7 | Penanganan migrasi 0 byte | **DONE** (file sudah dihapus) | — |
+| 8 | Verifikasi migration history remote | **DONE** (32/32 sinkron) | — |
 | 9 | Finalisasi Phase 0 | **IN PROGRESS** | §2, §5–8 |
 
 ### Pekerjaan yang memerlukan aksi/keputusan user
