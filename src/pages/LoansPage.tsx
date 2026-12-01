@@ -75,6 +75,8 @@ export const LoansPage: React.FC<LoansPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [localFallback, setLocalFallback] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [confirmDeleteLoanId, setConfirmDeleteLoanId] = useState<string | null>(null);
+  const [busyLoanId, setBusyLoanId] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -385,6 +387,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({
   };
 
   const handleMarkReturned = async (loanId: string) => {
+    if (busyLoanId === loanId) return;
+    setBusyLoanId(loanId);
+    setConfirmDeleteLoanId((cur) => (cur === loanId ? null : cur));
+    setPageError(null);
     try {
       const result = await LoanService.markReturned(loanId);
       const nextLoans = loansRef.current.map((row) =>
@@ -414,10 +420,16 @@ export const LoansPage: React.FC<LoansPageProps> = ({
         title: 'Gagal mencatat pengembalian',
         description: message,
       });
+    } finally {
+      setBusyLoanId((cur) => (cur === loanId ? null : cur));
     }
   };
 
   const handleReopenLoan = async (loanId: string) => {
+    if (busyLoanId === loanId) return;
+    setBusyLoanId(loanId);
+    setConfirmDeleteLoanId((cur) => (cur === loanId ? null : cur));
+    setPageError(null);
     try {
       const result = await LoanService.reopenLoan(loanId);
       const nextLoans = loansRef.current.map((row) =>
@@ -432,22 +444,52 @@ export const LoansPage: React.FC<LoansPageProps> = ({
         description: `“${result.loan.item_name}” kembali tercatat sedang dipinjam.`,
       });
     } catch (error) {
-      setPageError(
-        getSupabaseErrorMessage(error, 'Gagal membuka ulang status pinjaman.'),
+      const message = getSupabaseErrorMessage(
+        error,
+        'Gagal membuka ulang status pinjaman.',
       );
+      setPageError(message);
+      notify({
+        tone: 'error',
+        title: 'Gagal membuka ulang pinjaman',
+        description: message,
+      });
+    } finally {
+      setBusyLoanId((cur) => (cur === loanId ? null : cur));
     }
   };
 
   const handleDeleteLoan = async (loanId: string) => {
+    if (busyLoanId === loanId) return;
+    const target = loansRef.current.find((row) => row.id === loanId);
+    setBusyLoanId(loanId);
+    setPageError(null);
     try {
       await LoanService.deleteLoan(loanId);
       const nextLoans = loansRef.current.filter((row) => row.id !== loanId);
       setLoans(nextLoans);
       onLoansChanged?.(nextLoans);
+      setConfirmDeleteLoanId((cur) => (cur === loanId ? null : cur));
+      notify({
+        tone: 'success',
+        title: 'Catatan pinjaman dihapus',
+        description: target
+          ? `Catatan pinjaman “${target.item_name}” oleh ${target.borrower_name} telah dihapus.`
+          : 'Catatan pinjaman telah dihapus.',
+      });
     } catch (error) {
-      setPageError(
-        getSupabaseErrorMessage(error, 'Gagal menghapus catatan pinjaman.'),
+      const message = getSupabaseErrorMessage(
+        error,
+        'Gagal menghapus catatan pinjaman.',
       );
+      setPageError(message);
+      notify({
+        tone: 'error',
+        title: 'Gagal menghapus catatan',
+        description: message,
+      });
+    } finally {
+      setBusyLoanId((cur) => (cur === loanId ? null : cur));
     }
   };
 
@@ -839,36 +881,77 @@ export const LoansPage: React.FC<LoansPageProps> = ({
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center justify-between gap-2">
-                  {loan.status === 'returned' ? (
-                    <button
-                      type="button"
-                      onClick={() => handleReopenLoan(loan.id)}
-                      className="inline-flex items-center gap-1.5 min-h-[46px] touch-target-y px-4 rounded-full bg-surface-container text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Tandai dipinjam lagi</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleMarkReturned(loan.id)}
-                      className="btn-primary-tactile inline-flex items-center gap-1.5 min-h-[46px] px-5 rounded-full text-xs font-semibold"
-                    >
-                      <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Tandai dikembalikan</span>
-                    </button>
-                  )}
+                {(() => {
+                  const isBusy = busyLoanId === loan.id;
+                  const isConfirmingDelete = confirmDeleteLoanId === loan.id;
 
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteLoan(loan.id)}
-                    aria-label={`Hapus catatan pinjaman ${loan.item_name}`}
-                    className="inline-flex items-center justify-center w-11 h-11 touch-target rounded-full bg-error-container/70 text-error hover:bg-error-container"
-                  >
-                    <Trash2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                  </button>
-                </div>
+                  if (isConfirmingDelete) {
+                    return (
+                      <div
+                        role="alert"
+                        className="rounded-[14px] bg-error-container/55 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+                      >
+                        <span className="text-xs font-semibold text-error">
+                          Hapus catatan pinjaman ini?
+                        </span>
+                        <div className="flex items-center gap-2 ml-auto">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteLoanId(null)}
+                            className="min-h-[40px] touch-target-y px-4 rounded-full bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleDeleteLoan(loan.id)}
+                            className="min-h-[40px] touch-target-y px-4 rounded-full bg-error text-on-error text-xs font-semibold hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
+                          >
+                            {isBusy ? 'Menghapus...' : 'Ya, hapus'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="flex items-center justify-between gap-2">
+                      {loan.status === 'returned' ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleReopenLoan(loan.id)}
+                          className="inline-flex items-center gap-1.5 min-h-[46px] touch-target-y px-4 rounded-full bg-surface-container text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <span>{isBusy ? 'Memproses...' : 'Tandai dipinjam lagi'}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleMarkReturned(loan.id)}
+                          className="btn-primary-tactile inline-flex items-center gap-1.5 min-h-[46px] px-5 rounded-full text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                          <span>{isBusy ? 'Memproses...' : 'Tandai dikembalikan'}</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setConfirmDeleteLoanId(loan.id)}
+                        aria-label={`Hapus catatan pinjaman ${loan.item_name}`}
+                        className="inline-flex items-center justify-center w-11 h-11 touch-target rounded-full bg-error-container/70 text-error hover:bg-error-container disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

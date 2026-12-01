@@ -5,6 +5,7 @@ import {
   formatIsoDate,
   parseIsoDate,
   shiftCalendarMonth,
+  stepCalendarDate,
 } from './datePicker';
 
 describe('datePicker utilities', () => {
@@ -40,5 +41,17 @@ describe('datePicker utilities', () => {
     const feb2024 = buildCalendarMonthGrid(2024, 1);
     expect(feb2024.filter((cell) => cell.inCurrentMonth)).toHaveLength(29);
     expect(feb2024[3 + 28]).toEqual({ iso: '2024-02-29', day: 29, inCurrentMonth: true });
+  });
+
+  it('steps calendar dates across month/year boundaries and respects min/max bounds', () => {
+    expect(stepCalendarDate('2026-12-31', 1)).toBe('2027-01-01');
+    expect(stepCalendarDate('2026-01-01', -1)).toBe('2025-12-31');
+    expect(stepCalendarDate('2026-12-01', 7)).toBe('2026-12-08');
+    expect(stepCalendarDate('2026-12-01', -7)).toBe('2026-11-24');
+
+    expect(stepCalendarDate('2026-12-01', -1, '2026-12-01')).toBeNull();
+    expect(stepCalendarDate('2026-12-10', 1, '2026-12-01', '2026-12-10')).toBeNull();
+    expect(stepCalendarDate('2026-12-09', 1, '2026-12-01', '2026-12-10')).toBe('2026-12-10');
+    expect(stepCalendarDate('invalid', 1)).toBeNull();
   });
 });

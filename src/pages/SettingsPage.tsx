@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BellRing,
@@ -35,6 +35,7 @@ import {
 import { LibraryService } from '../services/libraryService';
 import { LibrarySettings, UserRole } from '../types/library';
 import { Skeleton } from '../components/Skeleton';
+import { RoleOption, RoleSelect } from '../components/RoleSelect';
 import {
   buildTimeSupabaseUrl,
   configureSupabase,
@@ -311,12 +312,78 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     onRefreshAppState();
   };
 
-  const navLinks: Array<{ href: string; label: string }> = [
-    { href: '#profil', label: 'Profil perpustakaan' },
-    { href: '#koneksi', label: 'Koneksi database' },
-    ...(canManageRoles ? [{ href: '#akses', label: 'Peran & akses' }] : []),
-    { href: '#sistem', label: 'Aplikasi & notifikasi' },
-  ];
+  const navLinks = useMemo<Array<{ id: string; href: string; label: string }>>(
+    () => [
+      { id: 'profil', href: '#profil', label: 'Profil perpustakaan' },
+      { id: 'koneksi', href: '#koneksi', label: 'Koneksi database' },
+      ...(canManageRoles ? [{ id: 'akses', href: '#akses', label: 'Peran & akses' }] : []),
+      { id: 'sistem', href: '#sistem', label: 'Aplikasi & notifikasi' },
+    ],
+    [canManageRoles],
+  );
+
+  const [activeSection, setActiveSection] = useState<string>('profil');
+
+  useEffect(() => {
+    const ids = navLinks.map((item) => item.id);
+    if (ids.length === 0 || typeof window === 'undefined' || typeof document === 'undefined') {
+      return undefined;
+    }
+
+    const hashId = window.location.hash.replace(/^#/, '');
+    if (hashId && ids.includes(hashId)) {
+      setActiveSection(hashId);
+    }
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof window.IntersectionObserver === 'function') {
+      observer = new window.IntersectionObserver(
+        (entries) => {
+          const visible = entries
+            .filter((entry) => entry.isIntersecting)
+            .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+          if (visible[0]?.target.id) {
+            setActiveSection(visible[0].target.id);
+          }
+        },
+        {
+          rootMargin: '-18% 0px -62% 0px',
+          threshold: [0, 0.25, 0.5],
+        },
+      );
+
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el) observer.observe(el);
+      }
+    }
+
+    const handleScrollBottom = () => {
+      const scrollBottom = window.scrollY + window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight;
+      if (docHeight > 0 && docHeight - scrollBottom < 48) {
+        setActiveSection(ids[ids.length - 1]);
+      }
+    };
+
+    window.addEventListener('scroll', handleScrollBottom, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('scroll', handleScrollBottom);
+    };
+  }, [navLinks]);
+
+  const roleOptions = useMemo<RoleOption[]>(() => {
+    const base: RoleOption[] = [
+      { value: 'Member', label: roleLabel.Member, description: 'Lihat koleksi & catat pinjaman sendiri' },
+      { value: 'Librarian', label: roleLabel.Librarian, description: 'Kelola rak buku, katalog & sirkulasi' },
+      { value: 'Administrator', label: roleLabel.Administrator, description: 'Atur pengguna, koneksi & pembaruan' },
+    ];
+    if (userRole === 'Owner') {
+      base.push({ value: 'Owner', label: roleLabel.Owner, description: 'Kontrol penuh atas seluruh perpustakaan' });
+    }
+    return base;
+  }, [userRole]);
 
   const inputClass =
     'w-full min-h-[48px] px-4 py-2.5 bg-surface-container border border-transparent rounded-[14px] text-sm text-on-surface placeholder-on-surface-variant focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 transition-colors';
@@ -394,32 +461,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           aria-label="Bagian pengaturan"
           className="hidden lg:flex flex-col gap-0.5 sticky top-16 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-1.5"
         >
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="rounded-[12px] px-3 py-2.5 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-primary-container transition-colors"
-            >
-              <span className="reserve-bold" data-label={link.label}>
-                {link.label}
-              </span>
-            </a>
-          ))}
+          {navLinks.map((link) => {
+            const isActive = activeSection === link.id;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                aria-current={isActive ? 'location' : undefined}
+                onClick={() => setActiveSection(link.id)}
+                className={`rounded-[12px] px-3 py-2.5 text-xs transition-colors ${
+                  isActive
+                    ? 'bg-primary-container/85 text-on-primary-container font-bold shadow-[0_1px_2px_rgba(27,109,67,0.08)]'
+                    : 'font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-primary-container'
+                }`}
+              >
+                <span className="reserve-bold" data-label={link.label}>
+                  {link.label}
+                </span>
+              </a>
+            );
+          })}
         </nav>
 
         <nav
           aria-label="Navigasi cepat pengaturan"
           className="flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1"
         >
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="shrink-0 touch-target-y rounded-full bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.05)] px-3.5 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface whitespace-nowrap"
-            >
-              {link.label}
-            </a>
-          ))}
+          {navLinks.map((link) => {
+            const isActive = activeSection === link.id;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                aria-current={isActive ? 'location' : undefined}
+                onClick={() => setActiveSection(link.id)}
+                className={`shrink-0 touch-target-y rounded-full px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  isActive
+                    ? 'bg-primary text-on-primary shadow-[0_2px_8px_rgba(27,109,67,0.22)]'
+                    : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.05)] text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                }`}
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         <div className="space-y-5 min-w-0">
@@ -888,33 +973,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         </div>
 
                         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
-                          <select
-                            aria-label={`Peran ${assignment.email}`}
+                          <RoleSelect
+                            ariaLabel={`Peran ${assignment.email}`}
                             value={selectedRole}
-                            onChange={(event) =>
+                            options={roleOptions}
+                            disabled={roleBusyUserId === assignment.user_id}
+                            onChange={(nextRole) =>
                               setRoleSelections((current) => ({
                                 ...current,
-                                [assignment.user_id]: event.target
-                                  .value as UserRole,
+                                [assignment.user_id]: nextRole,
                               }))
                             }
-                            className="flex-1 sm:flex-initial min-w-0 min-h-[44px] rounded-[14px] bg-surface-container border border-transparent px-3.5 py-2 text-xs font-medium text-on-surface focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25"
-                          >
-                            {(
-                              [
-                                'Member',
-                                'Librarian',
-                                'Administrator',
-                              ] as UserRole[]
-                            ).map((role) => (
-                              <option key={role} value={role}>
-                                {roleLabel[role]}
-                              </option>
-                            ))}
-                            {userRole === 'Owner' && (
-                              <option value="Owner">{roleLabel.Owner}</option>
-                            )}
-                          </select>
+                          />
                           <button
                             type="button"
                             onClick={() =>

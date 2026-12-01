@@ -7,9 +7,32 @@ import {
   MONTH_NAMES_ID,
   parseIsoDate,
   shiftCalendarMonth,
+  stepCalendarDate,
   WEEKDAY_LABELS_ID,
 } from '../lib/datePicker';
 import { toLocalDateString } from '../lib/loans';
+
+const FOCUSABLE_SELECTOR = [
+  'button:not(:disabled)',
+  '[href]',
+  'input:not(:disabled)',
+  'select:not(:disabled)',
+  'textarea:not(:disabled)',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden',
+  );
+}
+
+const ARROW_DAY_DELTA: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+};
 
 interface DatePickerProps {
   id?: string;
@@ -56,6 +79,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const dayButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const pendingFocusIsoRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -117,6 +142,53 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     };
   }, [open, isMobile, updatePopoverPosition]);
 
+  const isDisabledIso = useCallback(
+    (iso: string): boolean => {
+      if (minDate && iso < minDate) return true;
+      if (maxDate && iso > maxDate) return true;
+      return false;
+    },
+    [minDate, maxDate],
+  );
+
+  const cells = useMemo(
+    () => buildCalendarMonthGrid(viewYear, viewMonth),
+    [viewYear, viewMonth],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      pendingFocusIsoRef.current = null;
+      return undefined;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      const targetIso =
+        (value && !isDisabledIso(value) && dayButtonRefs.current.has(value) && value) ||
+        (!isDisabledIso(todayIso) && dayButtonRefs.current.has(todayIso) && todayIso) ||
+        cells.find((cell) => !isDisabledIso(cell.iso))?.iso;
+
+      if (targetIso) {
+        dayButtonRefs.current.get(targetIso)?.focus({ preventScroll: true });
+      }
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+    // Intentionally run only when opening the picker so view changes handle pendingFocusIsoRef separately.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !pendingFocusIsoRef.current) return undefined;
+    const targetIso = pendingFocusIsoRef.current;
+    pendingFocusIsoRef.current = null;
+
+    const frame = window.requestAnimationFrame(() => {
+      dayButtonRefs.current.get(targetIso)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, viewYear, viewMonth]);
+
   useEffect(() => {
     if (!open) return undefined;
 
@@ -125,7 +197,68 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         event.preventDefault();
         event.stopPropagation();
         closePicker(true);
+        return;
       }
+
+      if (event.key === 'Tab') {
+        const dialog = popoverRef.current;
+        if (!dialog) return;
+
+        // Prevent parent modal's useDialogA11y from pulling focus away from the portaled calendar.
+        event.stopPropagation();
+        const focusables = getFocusableElements(dialog);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+
+        if (!dialog.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus({ preventScroll: true });
+          return;
+        }
+
+        if (event.shiftKey && (active === first || active === dialog)) {
+          event.preventDefault();
+          last.focus({ preventScroll: true });
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+        return;
+      }
+
+      const delta = ARROW_DAY_DELTA[event.key];
+      if (delta === undefined) return;
+
+      const activeEl = document.activeElement;
+      if (!(activeEl instanceof HTMLElement)) return;
+      if (!popoverRef.current?.contains(activeEl)) return;
+
+      const currentIso = activeEl.dataset.iso;
+      if (!currentIso) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      const nextIso = stepCalendarDate(currentIso, delta, minDate, maxDate);
+      if (!nextIso) return;
+
+      const existingButton = dayButtonRefs.current.get(nextIso);
+      if (existingButton) {
+        existingButton.focus({ preventScroll: true });
+        return;
+      }
+
+      const nextParsed = parseIsoDate(nextIso);
+      if (!nextParsed) return;
+      pendingFocusIsoRef.current = nextIso;
+      setViewYear(nextParsed.year);
+      setViewMonth(nextParsed.month);
     };
 
     const handlePointerDown = (event: MouseEvent) => {
@@ -143,18 +276,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       window.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('mousedown', handlePointerDown);
     };
-  }, [open, closePicker]);
-
-  const cells = useMemo(
-    () => buildCalendarMonthGrid(viewYear, viewMonth),
-    [viewYear, viewMonth],
-  );
-
-  const isDisabledIso = (iso: string): boolean => {
-    if (minDate && iso < minDate) return true;
-    if (maxDate && iso > maxDate) return true;
-    return false;
-  };
+  }, [open, closePicker, minDate, maxDate]);
 
   const handleSelectDate = (iso: string) => {
     if (isDisabledIso(iso)) return;
@@ -228,6 +350,14 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           return (
             <button
               key={cell.iso}
+              ref={(el) => {
+                if (el) {
+                  dayButtonRefs.current.set(cell.iso, el);
+                } else {
+                  dayButtonRefs.current.delete(cell.iso);
+                }
+              }}
+              data-iso={cell.iso}
               type="button"
               disabled={disabled}
               aria-label={formatDisplayDateId(cell.iso)}

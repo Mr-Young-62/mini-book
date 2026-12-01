@@ -148,3 +148,27 @@ export function buildCalendarMonthGrid(
 
   return cells;
 }
+
+/**
+ * Steps an ISO calendar date by `deltaDays`, returning null if invalid or outside bounds.
+ */
+export function stepCalendarDate(
+  currentIso: string,
+  deltaDays: number,
+  minDate?: string,
+  maxDate?: string,
+): string | null {
+  const parsed = parseIsoDate(currentIso);
+  if (!parsed) return null;
+
+  const shifted = new Date(parsed.year, parsed.month, parsed.day + deltaDays);
+  const nextIso = formatIsoDate(
+    shifted.getFullYear(),
+    shifted.getMonth(),
+    shifted.getDate(),
+  );
+
+  if (minDate && nextIso < minDate) return null;
+  if (maxDate && nextIso > maxDate) return null;
+  return nextIso;
+}
