@@ -51,6 +51,7 @@ import {
   getLocalStorageSummary,
   parseAndValidateLocalBackup,
 } from '../lib/localBackup';
+import { saveBackupToSupabase } from '../lib/cloudBackup';
 import {
   buildTimeSupabaseUrl,
   configureSupabase,
@@ -445,6 +446,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const message =
         error instanceof Error ? error.message : 'Gagal membuat berkas cadangan JSON.';
       setBackupError(message);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleSaveCloudBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      const [books, loanResult] = await Promise.all([
+        LibraryService.getAllBooks(),
+        LoanService.getLoans(),
+      ]);
+      const payload = buildLocalBackupPayload({
+        books,
+        loans: loanResult.loans,
+        settings,
+      });
+      await saveBackupToSupabase(payload);
+      notify({
+        tone: 'success',
+        title: 'Backup cloud disimpan',
+        description: `${payload.books.length} buku dan ${payload.loans.length} pinjaman disimpan ke Supabase.`,
+      });
+    } catch (error) {
+      setBackupError(
+        error instanceof Error ? error.message : 'Backup cloud gagal disimpan.',
+      );
     } finally {
       setBackupBusy(false);
     }
@@ -935,6 +965,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <Download className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
                   <span>{backupBusy ? 'Menyiapkan...' : 'Unduh cadangan (.json)'}</span>
                 </button>
+
+                {cloudMode && (
+                  <button
+                    type="button"
+                    disabled={backupBusy}
+                    onClick={() => void handleSaveCloudBackup()}
+                    className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-primary-container/80 px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container disabled:opacity-45 transition-colors"
+                  >
+                    <Cloud className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                    <span>{backupBusy ? 'Menyiapkan...' : 'Simpan backup ke Supabase'}</span>
+                  </button>
+                )}
 
                 {!cloudMode && (
                   <>
