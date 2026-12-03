@@ -56,3 +56,33 @@ Dokumen ini menjadi sumber arah visual resmi (*style direction*) untuk seluruh a
 ## 7. Kebijakan Aset Ilustrasi 2D & Rak Buku
 - Seluruh ilustrasi 2D di `src/assets/` dan `src/components/LibraryIllustrations.tsx` diselaraskan warnanya dengan palet M3 Expressive Botanical (`#1B6D43`, `#E8A224`, `#7D4E7D`), duduk di atas halo radial hangat dan bayangan kontak elips agar tidak terlihat mengambang.
 - Tampilan rak kayu berilustrasi 2D 9-slice (`src/assets/bookshelf/` dan `src/components/WoodenBookshelf.tsx`) aktif di menu `Rak Buku` dengan responsivitas grid dinamis untuk mobile (3 buku per baris) hingga desktop (4 sampai 6 buku per baris), dilengkapi bayangan rongga dalam (`.wooden-shelf-bay-ao`), efek miring fisik buku saat hover di desktop, serta prop lilin baca di slot kosong ujung baris terakhir.
+
+## 8. Kontrol Form Custom & Kebijakan Komponen
+- **Zero Native OS Pickers & Dialogs:** Dilarang memakai `<select>`, `<input type="date">`, atau dialog `window.confirm`/`window.alert`/`window.prompt` bawaan browser agar warna, radius, dan pengalaman mobile tetap 100% menyatu dengan tema Warm Paper.
+- **Komponen Resmi:**
+  - `src/components/DatePicker.tsx`: pemilih tanggal custom (popover portal di desktop, *bottom sheet* di mobile, dukungan `Tab` focus-trap, tombol panah antar hari, dan `Esc`).
+  - `src/components/CategorySelect.tsx`: pemilih kategori dengan pencarian bawaan saat jumlah kategori besar.
+  - `src/components/RoleSelect.tsx`: pemilih peran pengguna portal di Pengaturan dengan deskripsi peran ringkas.
+  - Kontrol urutan `Rak Buku` (`BookshelfPage.tsx`): popover custom `Terbaru`, `Judul A–Z`, dan `Stok siap`.
+- **Aturan Portal & Fokus:** Popover di dalam kartu `overflow-hidden` wajib dirender lewat `createPortal(..., document.body)`. Jika berada di dalam modal ber-`useDialogA11y`, interceptor keyboard `Tab` pada fase *capture* harus menahan fokus di dalam popover terlebih dulu dan mengembalikan fokus ke tombol pemicu saat ditutup.
+
+## 9. Pola UX, Umpan Balik & Pencegahan Kesalahan
+- **Konfirmasi 2 Langkah & Anti Double-Tap:** Semua aksi destruktif (hapus catatan pinjaman, arsip buku, keluar akun, putuskan koneksi, hapus data JSON lokal) memakai konfirmasi inline/dialog 2 langkah dan mengunci tombol selama proses berjalan (`busyLoanId`, `signOutBusy`).
+- **Toast & Undo:** Aksi pengembalian buku dan pengarsipan menyediakan toast konfirmasi dengan tombol `Urungkan` (durasi 7 detik); ekspor laporan CSV/JSON dan penyimpanan data juga memberi umpan balik toast yang jelas.
+- **Error Inline Spesifik Kolom (`AuthPage.tsx`):** Validasi & galat autentikasi ditampilkan langsung di bawah kolom bermasalah (`Nama lengkap`, `Email`, `Password`, `Konfirmasi password`) lengkap dengan tombol mata lihat/sembunyikan password dan tautan pintas bergaris bawah (`Lupa password?`, `Daftar akun`, `Masuk`).
+- **Navigasi Sticky Presisi & Keadaan Kosong:** Bar kategori mobile di `SettingsPage.tsx` menempel di bawah `.main-header` dengan pengukuran tinggi dinamis dan scroll terkalibrasi. Strip kategori Beranda disembunyikan saat katalog masih 0 buku agar fokus mengarah langsung ke CTA `Pindai ISBN`.
+- **Skeleton Shimmer & Efisiensi:** Keadaan memuat memakai Warm Paper shimmer (`src/components/Skeleton.tsx`) dengan fallback statis pada `prefers-reduced-motion`; pencarian cepat memakai pintasan `/` (`useSearchShortcut`).
+- **Disiplin Kode (`ponytail`):** Prioritaskan memanfaatkan utilitas, token CSS, dan pola komponen yang sudah ada sebelum menambah dependensi atau abstraksi baru.
+
+## 10. Kontras WCAG AA/AAA Terverifikasi
+Seluruh pasangan token warna aktif telah diuji kontrasnya:
+- `#6B6257` (`on-surface-subtle`) di atas `#FAF7F0` (`surface`): **5.59:1** (PASS AA)
+- `#6B6257` di atas `#EEE8DC` (`surface-container`): **4.90:1** (PASS AA)
+- `#6B6257` di atas `#FFFEFB` (`surface-container-lowest`): **5.93:1** (PASS AA)
+- `#5B5349` (`on-surface-variant`) di atas `#EEE8DC` (`surface-container`): **6.19:1** (PASS AA)
+- `#FFFFFF` (`on-primary`) di atas `#1B6D43` (`primary`): **6.33:1** (PASS AA)
+- `#FFFFFF` di atas `#B84A27` (`warning`): **5.19:1** (PASS AA)
+- `#BA1A1A` (`error`) di atas `#FFDAD6` (`error-container`): **5.00:1** (PASS AA)
+- `#FFFFFF` di atas `#BA1A1A` (`error`): **6.46:1** (PASS AA)
+- `#042111` (`on-primary-container`) di atas `#B6F2C9` (`primary-container`): **13.43:1** (PASS AAA)
+- `#3C0D02` (`on-warning-container`) di atas `#FFDAD0` (`warning-container`): **12.95:1** (PASS AAA)

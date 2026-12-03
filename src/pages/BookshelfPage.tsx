@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowUpDown,
   CalendarClock,
+  Check,
   Search,
   Grid,
   List,
@@ -34,6 +36,14 @@ import {
   EmptySearchIllustration,
   ReadingCornerEmptyIllustration,
 } from '../components/LibraryIllustrations';
+
+type BookSortMode = 'newest' | 'title_asc' | 'available_desc';
+
+const BOOK_SORT_OPTIONS: ReadonlyArray<{ value: BookSortMode; label: string }> = [
+  { value: 'newest', label: 'Terbaru' },
+  { value: 'title_asc', label: 'Judul A–Z' },
+  { value: 'available_desc', label: 'Stok siap' },
+];
 
 const formatAuthorList = (authors?: { name: string }[]): string => {
   const clean = (authors ?? [])
@@ -356,6 +366,9 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
   const [loansError, setLoansError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<BookSortMode>('newest');
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<'shelf' | 'grid' | 'table'>('shelf');
   const [viewSlideTick, setViewSlideTick] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
@@ -474,10 +487,31 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
 
   const categoryOptions = useMemo(() => buildCategoryOptions(books), [books]);
 
+  useEffect(() => {
+    if (!sortMenuOpen) return undefined;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!sortMenuRef.current?.contains(event.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSortMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sortMenuOpen]);
+
   const filteredBooks = useMemo(() => {
     const query = searchQuery.toLowerCase();
     const categoryQuery = selectedCategory.toLowerCase();
-    return books.filter((book) => {
+    const matched = books.filter((book) => {
       const matchesSearch =
         !query ||
         book.title.toLowerCase().includes(query) ||
@@ -491,7 +525,26 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
 
       return matchesSearch && matchesCategory;
     });
-  }, [books, searchQuery, selectedCategory]);
+
+    if (sortMode === 'title_asc') {
+      return [...matched].sort((a, b) =>
+        a.title.localeCompare(b.title, 'id', { sensitivity: 'base' }),
+      );
+    }
+
+    if (sortMode === 'available_desc') {
+      return [...matched].sort((a, b) => {
+        const availA = getBookStockInfo(a, activeLoanCountMap.get(a.id) ?? 0).available;
+        const availB = getBookStockInfo(b, activeLoanCountMap.get(b.id) ?? 0).available;
+        if (availB !== availA) return availB - availA;
+        return a.title.localeCompare(b.title, 'id', { sensitivity: 'base' });
+      });
+    }
+
+    return [...matched].sort(
+      (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime(),
+    );
+  }, [books, searchQuery, selectedCategory, sortMode, activeLoanCountMap]);
 
   const shelfRows = useMemo(
     () =>
@@ -868,7 +921,64 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <div ref={sortMenuRef} className="relative">
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={sortMenuOpen}
+              aria-label="Urutkan buku"
+              onClick={() => setSortMenuOpen((prev) => !prev)}
+              className={`min-h-[44px] touch-target-y rounded-full px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                sortMode !== 'newest' || sortMenuOpen
+                  ? 'bg-primary-container/85 text-on-primary-container'
+                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+              }`}
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+              <span>{BOOK_SORT_OPTIONS.find((opt) => opt.value === sortMode)?.label ?? 'Urutkan'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 transition-transform ${sortMenuOpen ? 'rotate-180' : ''}`}
+                strokeWidth={1.6}
+                aria-hidden="true"
+              />
+            </button>
+
+            {sortMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Pilih urutan buku"
+                className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-30 w-44 rounded-[16px] bg-surface-container-lowest border border-outline-variant/85 p-1.5 shadow-[0_14px_34px_rgba(74,56,38,0.14)] surface-reveal space-y-0.5"
+              >
+                {BOOK_SORT_OPTIONS.map((option) => {
+                  const selected = option.value === sortMode;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setSortMode(option.value);
+                        setSortMenuOpen(false);
+                      }}
+                      className={`w-full rounded-[12px] px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                        selected
+                          ? 'bg-primary-container/85 text-on-primary-container font-bold'
+                          : 'font-medium text-on-surface hover:bg-surface-container'
+                      }`}
+                    >
+                      <span>{option.label}</span>
+                      {selected && (
+                        <Check className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={2} aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <CategorySelect
             value={selectedCategory}
             options={categoryOptions}

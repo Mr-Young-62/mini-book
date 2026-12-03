@@ -45,6 +45,7 @@ secure_password_change = true
 [functions]
   send-update-push = { verify_jwt = false }
   book-metadata = { verify_jwt = true }
+  check-login-email = { verify_jwt = false }
 
 [storage]
 enabled = true

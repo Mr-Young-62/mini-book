@@ -17,6 +17,7 @@ import { getCategorySwatchByIndex } from '../lib/categoryColor';
 import { formatCategoryDisplayName } from '../lib/categoryOptions';
 import { EmptyNotesAccent } from '../components/LibraryIllustrations';
 import { Skeleton } from '../components/Skeleton';
+import { useToast } from '../components/ToastProvider';
 
 interface ReportsPageProps {
   onNavigate?: (tab: string) => void;
@@ -38,6 +39,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   onOpenBookshelfCategory,
   onOpenBook,
 }) => {
+  const { notify } = useToast();
   const [books, setBooks] = useState<Book[]>([]);
   const [loans, setLoans] = useState<LoanRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,6 +201,11 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       return [cat.displayName, String(cat.count), `${pct}%`];
     });
     downloadCsv('meeliefont_laporan_koleksi', headers, rows);
+    notify({
+      tone: 'success',
+      title: 'Laporan CSV diunduh',
+      description: `Ringkasan ${sortedCategories.length} kategori koleksi berhasil diekspor.`,
+    });
   };
 
   return (
@@ -213,11 +220,22 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCatalogCsv}
+            disabled={loading || sortedCategories.length === 0}
+            className="inline-flex min-h-[48px] flex-1 sm:flex-initial items-center justify-center gap-2 px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] hover:bg-surface-container-high text-on-surface text-sm font-semibold rounded-full disabled:opacity-[0.38]"
+          >
+            <Download className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+            <span>
+              Unduh <span className="acronym">CSV</span>
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] hover:bg-surface-container-high text-on-surface text-sm font-semibold rounded-full"
+            className="inline-flex min-h-[48px] flex-1 sm:flex-initial items-center justify-center gap-2 px-5 bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.06)] hover:bg-surface-container-high text-on-surface text-sm font-semibold rounded-full"
           >
             <Printer className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
             <span>Cetak</span>
@@ -430,26 +448,13 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       {/* Main Reports Content: Category breakdown (7 cols) + Librarian action queue (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-outline-variant">
-            <div>
-              <h2 className="text-[16px] sm:text-[18px] font-semibold tracking-[-0.01em] text-on-surface">
-                Koleksi per kategori
-              </h2>
-              <p className="text-[12px] sm:text-[13px] font-medium text-on-surface-subtle">
-                Diurutkan dari jumlah judul terbanyak
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleExportCatalogCsv}
-              disabled={sortedCategories.length === 0}
-              className="touch-target inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high disabled:opacity-[0.38] transition-colors"
-            >
-              <Download className="w-3.5 h-3.5 text-on-surface-variant" strokeWidth={1.5} aria-hidden="true" />
-              <span>
-                Unduh <span className="acronym">CSV</span>
-              </span>
-            </button>
+          <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-outline-variant">
+            <h2 className="text-[16px] sm:text-[18px] font-semibold tracking-[-0.01em] text-on-surface">
+              Koleksi per kategori
+            </h2>
+            <p className="text-[12px] sm:text-[13px] font-medium text-on-surface-subtle">
+              Diurutkan dari jumlah judul terbanyak
+            </p>
           </div>
 
           <div>

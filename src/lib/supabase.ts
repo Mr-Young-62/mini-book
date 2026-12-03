@@ -87,42 +87,77 @@ export function resetSupabaseConfig(): void {
   refreshSupabaseClient(envUrl, envKey);
 }
 
+export function validateSupabaseConfigInput(
+  url: string,
+  key: string,
+  buildUrl: string = envUrl,
+): { ok: true; normalizedUrl: string } | { ok: false; error: string } {
+  const trimmedUrl = url.trim();
+  const trimmedKey = key.trim();
+  if (!trimmedUrl) {
+    return { ok: false, error: 'Supabase URL harus diisi.' };
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(trimmedUrl);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+
+  if (parsedUrl.username || parsedUrl.password) {
+    return { ok: false, error: 'Supabase URL tidak boleh berisi username atau password.' };
+  }
+
+  const host = parsedUrl.hostname.toLowerCase();
+  const isLocalDevelopment = parsedUrl.protocol === 'http:' &&
+    ['localhost', '127.0.0.1'].includes(host);
+  if (parsedUrl.protocol !== 'https:' && !isLocalDevelopment) {
+    return { ok: false, error: 'Supabase URL must use HTTPS (HTTP is allowed only for localhost).' };
+  }
+
+  // Never send sign-in credentials to an arbitrary host. Always require the
+  // build-configured project host, a *.supabase.co domain, or localhost.
+  let buildHost = '';
+  try {
+    buildHost = new URL(buildUrl).hostname.toLowerCase();
+  } catch {
+    // No build-time URL configured; fall back to *.supabase.co or localhost check.
+  }
+  const isSupabaseHost = host.endsWith('.supabase.co') && host.length > '.supabase.co'.length;
+  const isAllowedHost = (Boolean(buildHost) && host === buildHost) || isSupabaseHost || isLocalDevelopment;
+  if (!isAllowedHost) {
+    return {
+      ok: false,
+      error: `Supabase URL host "${parsedUrl.hostname}" is not allowed. Use the configured project or a *.supabase.co domain.`,
+    };
+  }
+
+  if (!trimmedKey || trimmedKey.length < 20) {
+    return { ok: false, error: 'Invalid Supabase Publishable / Anon key format' };
+  }
+
+  if (isServiceRoleKey(trimmedKey)) {
+    return { ok: false, error: 'Service role / secret key tidak boleh digunakan di aplikasi klien.' };
+  }
+
+  return { ok: true, normalizedUrl: parsedUrl.toString().replace(/\/+$/, '') };
+}
+
 /**
  * Configure or update Supabase credentials dynamically
  */
 export function configureSupabase(url: string, key: string): { success: boolean; error?: string } {
+  const validation = validateSupabaseConfigInput(url, key, envUrl);
+  if (!validation.ok) {
+    return { success: false, error: validation.error };
+  }
+
+  const trimmedKey = key.trim();
   try {
-    const parsedUrl = new URL(url);
-    const isLocalDevelopment = parsedUrl.protocol === 'http:' &&
-      ['localhost', '127.0.0.1'].includes(parsedUrl.hostname);
-    if (parsedUrl.protocol !== 'https:' && !isLocalDevelopment) {
-      return { success: false, error: 'Supabase URL must use HTTPS (HTTP is allowed only for localhost).' };
-    }
-
-    // Never send sign-in credentials to an arbitrary host. Allow the
-    // build-configured project, any Supabase-hosted project, or localhost.
-    let buildHost = '';
-    try {
-      buildHost = new URL(envUrl).hostname;
-    } catch {
-      // No build-time URL configured; fall back to the Supabase host check.
-    }
-    const isSupabaseHost = parsedUrl.hostname.endsWith('.supabase.co');
-    if (buildHost && parsedUrl.hostname !== buildHost && !isSupabaseHost && !isLocalDevelopment) {
-      return {
-        success: false,
-        error: `Supabase URL host "${parsedUrl.hostname}" is not allowed. Use the configured project or a *.supabase.co domain.`,
-      };
-    }
-
-    if (!key || key.length < 20) {
-      return { success: false, error: 'Invalid Supabase Publishable / Anon key format' };
-    }
-
-    const normalizedUrl = parsedUrl.toString();
-    localStorage.setItem('readowl_supabase_url', normalizedUrl);
-    localStorage.setItem('readowl_supabase_key', key);
-    refreshSupabaseClient(normalizedUrl, key);
+    localStorage.setItem('readowl_supabase_url', validation.normalizedUrl);
+    localStorage.setItem('readowl_supabase_key', trimmedKey);
+    refreshSupabaseClient(validation.normalizedUrl, trimmedKey);
     return { success: true };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : String(err) };

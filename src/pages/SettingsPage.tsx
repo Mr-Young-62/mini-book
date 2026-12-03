@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BellRing,
   CheckCircle2,
   ChevronDown,
+  Download,
+  LogOut,
   RefreshCw,
   Smartphone,
   Building,
@@ -13,6 +15,9 @@ import {
   EyeOff,
   HardDrive,
   Save,
+  Trash2,
+  Upload,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import type { UpdaterApi } from '../hooks/useAppUpdater';
@@ -33,9 +38,19 @@ import {
   unsubscribeFromPush,
 } from '../services/pushService';
 import { LibraryService } from '../services/libraryService';
+import { LoanService } from '../services/loanService';
 import { LibrarySettings, UserRole } from '../types/library';
 import { Skeleton } from '../components/Skeleton';
 import { RoleOption, RoleSelect } from '../components/RoleSelect';
+import { useToast } from '../components/ToastProvider';
+import { toLocalDateString } from '../lib/loans';
+import {
+  applyLocalBackupToDevice,
+  buildLocalBackupPayload,
+  clearLocalDeviceData,
+  getLocalStorageSummary,
+  parseAndValidateLocalBackup,
+} from '../lib/localBackup';
 import {
   buildTimeSupabaseUrl,
   configureSupabase,
@@ -73,14 +88,29 @@ const getInitials = (fullName: string, email: string): string => {
 interface SettingsPageProps {
   updater: UpdaterApi;
   userRole?: UserRole;
+  cloudMode?: boolean;
+  userEmail?: string | null;
+  onSignOut?: () => void | Promise<void>;
   onRefreshAppState?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   userRole = 'Administrator',
+  cloudMode = isSupabaseConfigured,
+  userEmail = null,
+  onSignOut,
   onRefreshAppState = () => {},
   updater,
 }) => {
+  const { notify } = useToast();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [localSummary, setLocalSummary] = useState(() => getLocalStorageSummary());
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [confirmClearLocal, setConfirmClearLocal] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
   const [settings, setSettings] = useState<LibrarySettings>(
     LibraryService.getSettings(),
   );
@@ -116,6 +146,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const iosBrowserHint = pushSupported && isIosDevice() && !isIosStandalone();
   const canManageRoles = userRole === 'Owner' || userRole === 'Administrator';
+  const canEditLibraryProfile = !cloudMode || canManageRoles;
 
   const loadRoleManagement = async () => {
     if (!supabase || !canManageRoles) return;
@@ -235,9 +266,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       let configChanged = false;
       if (supabaseUrl && supabaseKey) {
         const nextUrl = supabaseUrl.trim().replace(/\/+$/, '');
+        const currentUrl = effectiveSupabaseUrl.trim().replace(/\/+$/, '');
         const nextKey = supabaseKey.trim();
         configChanged =
-          nextUrl !== effectiveSupabaseUrl || nextKey !== effectiveSupabaseKey;
+          nextUrl !== currentUrl || nextKey !== effectiveSupabaseKey.trim();
         if (configChanged) {
           let buildHost = '';
           let nextHost = '';
@@ -269,6 +301,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             return;
           }
         }
+      }
+
+      if (!canEditLibraryProfile) {
+        if (configChanged) {
+          setSaveSuccessMessage(
+            'Koneksi Supabase diperbarui. Masuk ulang ke proyek baru bila diminta.',
+          );
+          setSaveSuccess(true);
+          setTimeout(() => setSaveSuccess(false), 3200);
+          onRefreshAppState();
+        } else {
+          setErrorMessage('Hanya Admin yang dapat mengubah identitas perpustakaan saat Mode Cloud.');
+        }
+        return;
       }
 
       try {
@@ -312,8 +358,147 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     onRefreshAppState();
   };
 
+  const refreshLocalSummary = useCallback(() => {
+    setLocalSummary(getLocalStorageSummary());
+  }, []);
+
+  const handleConfirmSignOut = async () => {
+    if (!onSignOut || signOutBusy) return;
+    setSignOutBusy(true);
+    try {
+      await onSignOut();
+    } finally {
+      setSignOutBusy(false);
+      setConfirmSignOut(false);
+    }
+  };
+
+  const handleDownloadBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      const [books, loanResult] = await Promise.all([
+        LibraryService.getAllBooks(),
+        LoanService.getLoans(),
+      ]);
+      const payload = buildLocalBackupPayload({
+        books,
+        loans: loanResult.loans,
+        settings,
+      });
+      const json = JSON.stringify(payload, null, 2);
+      const fileName = `meeliefont-backup-${toLocalDateString()}.json`;
+
+      if (isAndroidPlatform()) {
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+          try {
+            const shareFile = new File([json], fileName, { type: 'application/json' });
+            const canShareFile =
+              typeof navigator.canShare === 'function' &&
+              navigator.canShare({ files: [shareFile] });
+            if (canShareFile) {
+              await navigator.share({
+                title: 'Cadangan MeelieFont',
+                files: [shareFile],
+              });
+              notify({
+                tone: 'success',
+                title: 'Cadangan JSON dibagikan',
+                description: `${payload.books.length} buku dan ${payload.loans.length} pinjaman siap disimpan.`,
+              });
+              return;
+            }
+          } catch (shareError) {
+            if (shareError instanceof DOMException && shareError.name === 'AbortError') {
+              return;
+            }
+          }
+        }
+
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(json);
+          notify({
+            tone: 'success',
+            title: 'Cadangan JSON disalin ke clipboard',
+            description: `${payload.books.length} buku dan ${payload.loans.length} pinjaman disalin. Tempel dan simpan sebagai berkas .json.`,
+          });
+          return;
+        }
+      }
+
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      notify({
+        tone: 'success',
+        title: 'Cadangan JSON diunduh',
+        description: `${payload.books.length} buku dan ${payload.loans.length} pinjaman disimpan ke berkas JSON.`,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Gagal membuat berkas cadangan JSON.';
+      setBackupError(message);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleRestoreFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      const rawText = await file.text();
+      const parsed = parseAndValidateLocalBackup(rawText);
+      if (!parsed.ok) {
+        setBackupError(parsed.error);
+        return;
+      }
+      applyLocalBackupToDevice(parsed.data);
+      setSettings(LibraryService.getSettings());
+      refreshLocalSummary();
+      notify({
+        tone: 'success',
+        title: 'Data lokal dipulihkan',
+        description: `${parsed.data.books.length} buku dan ${parsed.data.loans.length} pinjaman dimuat ke perangkat ini.`,
+      });
+      onRefreshAppState();
+    } catch (error) {
+      setBackupError(
+        error instanceof Error ? error.message : 'Berkas cadangan gagal dibaca.',
+      );
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleConfirmClearLocal = () => {
+    clearLocalDeviceData();
+    setConfirmClearLocal(false);
+    setBackupError(null);
+    setSettings(LibraryService.getSettings());
+    refreshLocalSummary();
+    notify({
+      tone: 'success',
+      title: 'Data lokal perangkat dihapus',
+      description: 'Penyimpanan JSON sementara pada perangkat ini sudah dikosongkan.',
+    });
+    onRefreshAppState();
+  };
+
   const navLinks = useMemo<Array<{ id: string; href: string; label: string }>>(
     () => [
+      { id: 'akun', href: '#akun', label: 'Akun & data' },
       { id: 'profil', href: '#profil', label: 'Profil perpustakaan' },
       { id: 'koneksi', href: '#koneksi', label: 'Koneksi database' },
       ...(canManageRoles ? [{ id: 'akses', href: '#akses', label: 'Peran & akses' }] : []),
@@ -322,7 +507,82 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     [canManageRoles],
   );
 
-  const [activeSection, setActiveSection] = useState<string>('profil');
+  const [activeSection, setActiveSection] = useState<string>('akun');
+  const [headerHeight, setHeaderHeight] = useState<number>(62);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const mobilePillRefs = useRef<Map<string, HTMLAnchorElement>>(new Map());
+  const scrollLockUntilRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return undefined;
+    }
+
+    const headerEl = document.querySelector<HTMLElement>('.main-header');
+    const measureHeader = () => {
+      if (!headerEl) return;
+      const rect = headerEl.getBoundingClientRect();
+      if (rect.height > 0) {
+        setHeaderHeight(Math.round(rect.height));
+      }
+    };
+
+    measureHeader();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (headerEl && typeof window.ResizeObserver === 'function') {
+      resizeObserver = new window.ResizeObserver(measureHeader);
+      resizeObserver.observe(headerEl);
+    }
+
+    window.addEventListener('resize', measureHeader);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', measureHeader);
+    };
+  }, []);
+
+  const scrollToSection = useCallback((sectionId: string) => {
+    setActiveSection(sectionId);
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+    const sectionEl = document.getElementById(sectionId);
+    if (!sectionEl) return;
+
+    scrollLockUntilRef.current = Date.now() + 550;
+
+    const headerEl = document.querySelector<HTMLElement>('.main-header');
+    const measuredHeaderH = headerEl ? headerEl.getBoundingClientRect().height : 0;
+    const mobileNavEl = mobileNavRef.current;
+    const measuredMobileNavH =
+      mobileNavEl && mobileNavEl.offsetParent !== null
+        ? mobileNavEl.getBoundingClientRect().height
+        : 0;
+
+    const offset = measuredHeaderH + measuredMobileNavH + 14;
+    const targetTop = Math.max(
+      0,
+      Math.round(window.scrollY + sectionEl.getBoundingClientRect().top - offset),
+    );
+
+    window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    window.history.replaceState(null, '', `#${sectionId}`);
+  }, []);
+
+  const handleJumpToSection = useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
+      event.preventDefault();
+      scrollToSection(sectionId);
+    },
+    [scrollToSection],
+  );
+
+  useEffect(() => {
+    const pillEl = mobilePillRefs.current.get(activeSection);
+    if (pillEl && typeof pillEl.scrollIntoView === 'function') {
+      pillEl.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeSection]);
 
   useEffect(() => {
     const ids = navLinks.map((item) => item.id);
@@ -339,6 +599,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (typeof window.IntersectionObserver === 'function') {
       observer = new window.IntersectionObserver(
         (entries) => {
+          if (Date.now() < scrollLockUntilRef.current) return;
           const visible = entries
             .filter((entry) => entry.isIntersecting)
             .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
@@ -347,7 +608,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           }
         },
         {
-          rootMargin: '-18% 0px -62% 0px',
+          rootMargin: '-22% 0px -60% 0px',
           threshold: [0, 0.25, 0.5],
         },
       );
@@ -359,6 +620,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
 
     const handleScrollBottom = () => {
+      if (Date.now() < scrollLockUntilRef.current) return;
       const scrollBottom = window.scrollY + window.innerHeight;
       const docHeight = document.documentElement.scrollHeight;
       if (docHeight > 0 && docHeight - scrollBottom < 48) {
@@ -386,7 +648,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, [userRole]);
 
   const inputClass =
-    'w-full min-h-[48px] px-4 py-2.5 bg-surface-container border border-transparent rounded-[14px] text-sm text-on-surface placeholder-on-surface-variant focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 transition-colors';
+    'w-full min-h-[48px] px-4 py-2.5 bg-surface-container border border-transparent rounded-[14px] text-sm text-on-surface placeholder-on-surface-variant focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 disabled:opacity-65 transition-colors';
   const labelClass = 'block text-xs font-semibold text-on-surface-variant mb-1.5';
 
   return (
@@ -468,7 +730,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={link.href}
                 href={link.href}
                 aria-current={isActive ? 'location' : undefined}
-                onClick={() => setActiveSection(link.id)}
+                onClick={(event) => handleJumpToSection(event, link.id)}
                 className={`rounded-[12px] px-3 py-2.5 text-xs transition-colors ${
                   isActive
                     ? 'bg-primary-container/85 text-on-primary-container font-bold shadow-[0_1px_2px_rgba(27,109,67,0.08)]'
@@ -484,17 +746,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </nav>
 
         <nav
+          ref={mobileNavRef}
           aria-label="Navigasi cepat pengaturan"
-          className="flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1"
+          style={{ top: headerHeight }}
+          className="sticky z-20 flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-2.5 bg-surface/95 backdrop-blur-md border-b border-outline-variant/45"
         >
           {navLinks.map((link) => {
             const isActive = activeSection === link.id;
             return (
               <a
                 key={link.href}
+                ref={(el) => {
+                  if (el) {
+                    mobilePillRefs.current.set(link.id, el);
+                  } else {
+                    mobilePillRefs.current.delete(link.id);
+                  }
+                }}
                 href={link.href}
                 aria-current={isActive ? 'location' : undefined}
-                onClick={() => setActiveSection(link.id)}
+                onClick={(event) => handleJumpToSection(event, link.id)}
                 className={`shrink-0 touch-target-y rounded-full px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                   isActive
                     ? 'bg-primary text-on-primary shadow-[0_2px_8px_rgba(27,109,67,0.22)]'
@@ -508,21 +779,251 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </nav>
 
         <div className="space-y-5 min-w-0">
+          {/* 0. Account & Local JSON Storage */}
+          <section
+            id="akun"
+            className="scroll-mt-[152px] lg:scroll-mt-[84px] bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
+              <div>
+                <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                  <UserCheck className="w-4 h-4 text-primary shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                  <span>Akun &amp; penyimpanan perangkat</span>
+                </h2>
+                <p className="text-xs text-on-surface-subtle mt-0.5">
+                  Kelola sesi akun saat terhubung ke Cloud, serta cadangan data JSON sementara pada perangkat ini.
+                </p>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-[10px] text-[11px] font-semibold ${
+                  cloudMode
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'bg-surface-container text-on-surface-variant'
+                }`}
+              >
+                {cloudMode ? 'Sesi Cloud Aktif' : 'Mode Lokal (JSON perangkat)'}
+              </span>
+            </div>
+
+            {/* Session / Sign out row */}
+            <div className="p-4 sm:p-5 space-y-3">
+              {cloudMode && onSignOut ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-xs font-bold text-on-primary-container"
+                        aria-hidden="true"
+                      >
+                        {getInitials(userEmail || roleLabel[userRole], userEmail || '')}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-on-surface">
+                          {userEmail || 'Akun aktif'}
+                        </p>
+                        <p className="text-xs text-on-surface-subtle">
+                          Peran: <span className="font-semibold text-on-surface-variant">{roleLabel[userRole]}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {!confirmSignOut && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmSignOut(true)}
+                        className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-error-container/75 px-4 text-xs font-semibold text-error hover:bg-error-container transition-colors"
+                      >
+                        <LogOut className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" />
+                        <span>Keluar akun</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {confirmSignOut && (
+                    <div
+                      role="alert"
+                      className="rounded-[14px] bg-error-container/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+                    >
+                      <span className="text-xs font-semibold text-error">
+                        Keluar dari akun ini pada perangkat?
+                      </span>
+                      <div className="flex items-center gap-2 ml-auto">
+                        <button
+                          type="button"
+                          disabled={signOutBusy}
+                          onClick={() => setConfirmSignOut(false)}
+                          className="min-h-[40px] touch-target-y px-4 rounded-full bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-45"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={signOutBusy}
+                          onClick={() => void handleConfirmSignOut()}
+                          className="min-h-[40px] touch-target-y px-4 rounded-full bg-error text-on-error text-xs font-semibold hover:opacity-95 disabled:opacity-45"
+                        >
+                          {signOutBusy ? 'Keluar...' : 'Ya, keluar'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5 max-w-xl">
+                    <p className="text-xs font-semibold text-on-surface">
+                      Aplikasi berjalan tanpa login (Mode Lokal)
+                    </p>
+                    <p className="text-xs text-on-surface-subtle leading-relaxed">
+                      Semua katalog buku dan catatan pinjaman disimpan sementara dalam format JSON di perangkat ini. Untuk masuk dengan akun, keluar akun, serta mengaktifkan pencarian metadata ISBN otomatis, hubungkan koneksi Cloud di bawah.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('koneksi')}
+                    className="inline-flex min-h-[44px] touch-target-y shrink-0 items-center gap-1.5 rounded-full bg-primary-container/80 px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container transition-colors"
+                  >
+                    <Cloud className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                    <span>Hubungkan ke Cloud</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Local JSON backup & storage row */}
+            <div className="p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-on-surface">
+                    Penyimpanan sementara &amp; cadangan JSON lokal
+                  </h3>
+                  <p className="text-xs text-on-surface-subtle mt-0.5">
+                    {cloudMode ? (
+                      'Data utama tersinkron ke Cloud Supabase. Anda tetap bisa mengunduh salinan cadangan JSON ke perangkat ini (tanpa kunci API atau token login).'
+                    ) : (
+                      <>
+                        Tersimpan di perangkat ini: <span className="font-semibold text-on-surface tabular-nums">{localSummary.bookCount} buku</span>,{' '}
+                        <span className="font-semibold text-on-surface tabular-nums">{localSummary.loanCount} pinjaman</span>{' '}
+                        <span className="tabular-nums">
+                          ({localSummary.approxBytes === 0
+                            ? '0 KB'
+                            : `~${Math.max(1, Math.round(localSummary.approxBytes / 1024))} KB`})
+                        </span>
+                        . Berkas JSON tidak pernah memuat kunci API atau token login.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {backupError && (
+                <p
+                  role="alert"
+                  className="rounded-[12px] bg-error-container px-3.5 py-2.5 text-xs font-medium text-error"
+                >
+                  {backupError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={() => void handleDownloadBackup()}
+                  className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                  <span>{backupBusy ? 'Menyiapkan...' : 'Unduh cadangan (.json)'}</span>
+                </button>
+
+                {!cloudMode && (
+                  <>
+                    <input
+                      ref={restoreInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={(event) => void handleRestoreFile(event)}
+                      className="hidden"
+                      aria-label="Pilih berkas cadangan JSON"
+                    />
+                    <button
+                      type="button"
+                      disabled={backupBusy}
+                      onClick={() => restoreInputRef.current?.click()}
+                      className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                      <span>Pulihkan (.json)</span>
+                    </button>
+
+                    {!confirmClearLocal && (
+                      <button
+                        type="button"
+                        disabled={backupBusy}
+                        onClick={() => setConfirmClearLocal(true)}
+                        className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-error-container/65 px-4 text-xs font-semibold text-error hover:bg-error-container disabled:opacity-45 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                        <span>Hapus data lokal</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {!cloudMode && confirmClearLocal && (
+                <div
+                  role="alert"
+                  className="rounded-[14px] bg-error-container/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+                >
+                  <span className="text-xs font-semibold text-error">
+                    Hapus seluruh data sementara (buku, pinjaman, profil) di perangkat ini?
+                  </span>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearLocal(false)}
+                      className="min-h-[40px] touch-target-y px-4 rounded-full bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmClearLocal}
+                      className="min-h-[40px] touch-target-y px-4 rounded-full bg-error text-on-error text-xs font-semibold hover:opacity-95"
+                    >
+                      Ya, hapus
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
           {/* Form covers Profile + Database */}
           <form onSubmit={handleSaveSettings} className="space-y-5">
             {/* 1. Library Profile */}
             <section
               id="profil"
-              className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
+              className="scroll-mt-[152px] lg:scroll-mt-[84px] bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
-              <div className="px-4 py-3.5 sm:px-5 sm:py-4">
-                <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
-                  <Building className="w-4 h-4 text-primary shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                  <span>Profil perpustakaan</span>
-                </h2>
-                <p className="text-xs text-on-surface-subtle mt-0.5">
-                  Identitas ini ditampilkan pada Beranda dan header laporan cetak.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4">
+                <div>
+                  <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
+                    <Building className="w-4 h-4 text-primary shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                    <span>Profil perpustakaan</span>
+                  </h2>
+                  <p className="text-xs text-on-surface-subtle mt-0.5">
+                    {canEditLibraryProfile
+                      ? 'Identitas ini ditampilkan pada Beranda dan header laporan cetak.'
+                      : 'Hanya Admin yang dapat mengubah identitas perpustakaan saat Mode Cloud.'}
+                  </p>
+                </div>
+                {!canEditLibraryProfile && (
+                  <span className="px-2.5 py-1 rounded-[10px] text-[11px] font-semibold bg-surface-container text-on-surface-variant">
+                    Hanya baca
+                  </span>
+                )}
               </div>
 
               <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -533,6 +1034,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <input
                     id="settings-lib-name"
                     type="text"
+                    disabled={!canEditLibraryProfile}
                     value={settings.library_info.name}
                     onChange={(e) =>
                       setSettings({
@@ -555,6 +1057,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <input
                     id="settings-lib-code"
                     type="text"
+                    disabled={!canEditLibraryProfile}
                     value={settings.library_info.code}
                     onChange={(e) =>
                       setSettings({
@@ -577,6 +1080,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <input
                     id="settings-lib-address"
                     type="text"
+                    disabled={!canEditLibraryProfile}
                     value={settings.library_info.address}
                     onChange={(e) =>
                       setSettings({
@@ -599,6 +1103,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <input
                     id="settings-lib-email"
                     type="email"
+                    disabled={!canEditLibraryProfile}
                     value={settings.library_info.email}
                     onChange={(e) =>
                       setSettings({
@@ -635,16 +1140,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               return (
                 <section
                   id="koneksi"
-                  className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
+                  className="scroll-mt-[152px] lg:scroll-mt-[84px] bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
                     <div>
                       <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
                         <Database className="w-4 h-4 text-sky shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                        <span>Koneksi database Supabase</span>
+                        <span>Koneksi database &amp; metadata buku</span>
                       </h2>
-                      <p className="text-xs text-on-surface-subtle mt-0.5">
-                        Sinkronkan katalog buku, sampul, pinjaman, dan akun lintas perangkat.
+                      <p className="text-xs text-on-surface-subtle mt-0.5 max-w-xl">
+                        Satu koneksi Supabase (URL + Publishable Key) menyalakan sinkronisasi Cloud, login/keluar akun, dan pencarian metadata ISBN lewat Edge Function <span className="font-mono">book-metadata</span>. Kunci API rahasia tetap aman di server.
                       </p>
                     </div>
 
@@ -828,11 +1333,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {/* Primary Save Bar */}
             <div className="bg-surface-container-low border border-outline-variant/80 rounded-[18px] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs text-on-surface-subtle">
-                Simpan perubahan profil perpustakaan dan koneksi database secara bersamaan.
+                {canEditLibraryProfile
+                  ? 'Simpan perubahan profil perpustakaan dan koneksi database secara bersamaan.'
+                  : 'Simpan perubahan koneksi database untuk akun Anda.'}
               </p>
               <button
                 type="submit"
-                disabled={savingSettings}
+                disabled={savingSettings || (!canEditLibraryProfile && (!supabaseUrl.trim() || !supabaseKey.trim()))}
                 className="btn-primary-tactile inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 px-6 text-sm font-semibold rounded-full disabled:opacity-[0.38] shrink-0"
               >
                 <Save className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
@@ -845,7 +1352,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {canManageRoles && (
             <section
               id="akses"
-              className="scroll-mt-20 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
+              className="scroll-mt-[152px] lg:scroll-mt-[84px] rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
             >
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
                 <div>
@@ -1012,7 +1519,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {/* 4. System Updates & Device Notifications */}
           <section
             id="sistem"
-            className="scroll-mt-20 bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
+            className="scroll-mt-[152px] lg:scroll-mt-[84px] bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
           >
             {/* App Updates Header */}
             <div className="px-4 py-3.5 sm:px-5 sm:py-4">

@@ -417,74 +417,76 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </form>
 
         {/* Horizontal Category Tiles */}
-        <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-1.5 sm:gap-2 overflow-x-auto px-4 pt-1 no-scrollbar sm:mx-0 sm:scroll-px-0 sm:px-0">
-          <button
-            type="button"
-            aria-pressed={selectedCategory === 'all'}
-            onClick={() => setSelectedCategory('all')}
-            className="group flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
-          >
-            <span
-              className={`category-tile-squash flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[20px] ${
-                selectedCategory === 'all'
-                  ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.05)] text-primary group-hover:bg-surface-container-high'
-              }`}
+        {(loading || categories.length > 0) && (
+          <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-1.5 sm:gap-2 overflow-x-auto px-4 pt-1 no-scrollbar sm:mx-0 sm:scroll-px-0 sm:px-0">
+            <button
+              type="button"
+              aria-pressed={selectedCategory === 'all'}
+              onClick={() => setSelectedCategory('all')}
+              className="group flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
             >
-              <LayoutGrid className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.5} aria-hidden="true" />
-            </span>
-            <span
-              className={`line-clamp-1 w-full text-[11.5px] sm:text-[12.5px] font-semibold ${
-                selectedCategory === 'all' ? 'text-on-surface' : 'text-on-surface-variant'
-              }`}
-            >
-              Semua
-            </span>
-          </button>
-
-          {loading
-            ? [1, 2, 3, 4, 5].map((item) => (
-                <div
-                  key={`cat-skeleton-${item}`}
-                  aria-hidden="true"
-                  className="flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
-                >
-                  <Skeleton tone="strong" className="h-14 w-14 sm:h-16 sm:w-16 rounded-[20px]" />
-                  <Skeleton className="h-3 w-12 rounded-full" />
-                </div>
-              ))
-            : categories.map((cat, idx) => {
-            const CatIcon = getCategoryIcon(cat.rawName);
-            const isSelected = selectedCategory.toLowerCase() === cat.rawName.toLowerCase();
-            const swatch = getCategorySwatchByIndex(idx + 1);
-            return (
-              <button
-                key={cat.rawName.toLowerCase()}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setSelectedCategory(isSelected ? 'all' : cat.rawName)}
-                className="group flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
+              <span
+                className={`category-tile-squash flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[20px] ${
+                  selectedCategory === 'all'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-lowest shadow-[0_1px_2px_rgba(74,56,38,0.05)] text-primary group-hover:bg-surface-container-high'
+                }`}
               >
-                <span
-                  className={`category-tile-squash flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[20px] ${
-                    isSelected
-                      ? 'bg-primary text-on-primary'
-                      : `${swatch.tileBg} ${swatch.fg}`
-                  }`}
+                <LayoutGrid className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.5} aria-hidden="true" />
+              </span>
+              <span
+                className={`line-clamp-1 w-full text-[11.5px] sm:text-[12.5px] font-semibold ${
+                  selectedCategory === 'all' ? 'text-on-surface' : 'text-on-surface-variant'
+                }`}
+              >
+                Semua
+              </span>
+            </button>
+
+            {loading
+              ? [1, 2, 3, 4, 5].map((item) => (
+                  <div
+                    key={`cat-skeleton-${item}`}
+                    aria-hidden="true"
+                    className="flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
+                  >
+                    <Skeleton tone="strong" className="h-14 w-14 sm:h-16 sm:w-16 rounded-[20px]" />
+                    <Skeleton className="h-3 w-12 rounded-full" />
+                  </div>
+                ))
+              : categories.map((cat, idx) => {
+              const CatIcon = getCategoryIcon(cat.rawName);
+              const isSelected = selectedCategory.toLowerCase() === cat.rawName.toLowerCase();
+              const swatch = getCategorySwatchByIndex(idx + 1);
+              return (
+                <button
+                  key={cat.rawName.toLowerCase()}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedCategory(isSelected ? 'all' : cat.rawName)}
+                  className="group flex min-w-[64px] max-w-[74px] sm:min-w-[72px] sm:max-w-[82px] shrink-0 snap-start flex-col items-center gap-1.5 px-0.5 text-center"
                 >
-                  <CatIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.5} aria-hidden="true" />
-                </span>
-                <span
-                  className={`line-clamp-1 w-full text-[11.5px] sm:text-[12.5px] font-semibold ${
-                    isSelected ? 'text-on-surface' : 'text-on-surface-variant'
-                  }`}
-                >
-                  {cat.displayName}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span
+                    className={`category-tile-squash flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-[20px] ${
+                      isSelected
+                        ? 'bg-primary text-on-primary'
+                        : `${swatch.tileBg} ${swatch.fg}`
+                    }`}
+                  >
+                    <CatIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.5} aria-hidden="true" />
+                  </span>
+                  <span
+                    className={`line-clamp-1 w-full text-[11.5px] sm:text-[12.5px] font-semibold ${
+                      isSelected ? 'text-on-surface' : 'text-on-surface-variant'
+                    }`}
+                  >
+                    {cat.displayName}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Primary Focus: Featured Book Carousel with Subtle Shelf Ledge */}

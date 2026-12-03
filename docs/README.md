@@ -11,6 +11,7 @@ Indeks terpusat untuk dokumen arsitektur, laporan audit, serta aset desain menta
   - [PENDING-CHECKS.md](./reports/PENDING-CHECKS.md): Daftar pemeriksaan yang tertunda sebelum rilis.
   - [PRE-PUSH-AUDIT-2026-11-27.md](./reports/PRE-PUSH-AUDIT-2026-11-27.md): Laporan audit pra-push.
   - [SECURITY-REMEDIATION.md](./reports/SECURITY-REMEDIATION.md): Catatan remediasi keamanan dan RLS.
+- [napkin.md](../.claude/napkin.md): Buku catatan lintas sesi (*gotchas*, aturan keamanan, OTA Android, dan panduan testing Windows).
 - [`design-sources/`](./design-sources): Aset vektor mentah hasil ekspor Figma sebelum disesuaikan menjadi komponen di `src/assets/`.
   - [`illustrations/`](./design-sources/illustrations): Ekspor ilustrasi buku dan lilin baca (`book asset.svg`, `book asset 2.svg`, `candle asset 1.svg`).
   - [`bookshelf/`](./design-sources/bookshelf): Sumber 9 tile rak kayu (`Bookshelf - Top/Middle/Bottom Left/Center/Right.svg`).

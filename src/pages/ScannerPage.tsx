@@ -9,6 +9,7 @@ import {
   BookMarked,
   WifiOff,
   ImagePlus,
+  Settings,
 } from 'lucide-react';
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { fetchBookMetadataByIsbn, MetadataErrorType } from '../services/metadataService';
@@ -17,7 +18,9 @@ import { LibraryService } from '../services/libraryService';
 import { ScannedBookMetadata, Book } from '../types/library';
 import type { ResolvedCode } from '../services/codeResolver';
 import { formatAddedAt } from '../lib/datetime';
+import { buildCategoryOptions } from '../lib/categoryOptions';
 import { normalizeStockCount } from '../lib/stock';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { BookCard } from '../components/BookCard';
 import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
@@ -26,6 +29,7 @@ import { ScannerPreviewEmptyIllustration } from '../components/LibraryIllustrati
 interface ScannerPageProps {
   onBookCataloged: (bookId: string) => void;
   onNavigateToBookshelf: () => void;
+  onOpenSettings?: () => void;
 }
 
 async function prepareBookCover(file: File): Promise<string> {
@@ -78,6 +82,7 @@ async function prepareBookCover(file: File): Promise<string> {
 
 export const ScannerPage: React.FC<ScannerPageProps> = ({
   onBookCataloged,
+  onOpenSettings,
 }) => {
   const { notify } = useToast();
   const [isbnInput, setIsbnInput] = useState('');
@@ -97,6 +102,26 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
   const [savedBook, setSavedBook] = useState<Book | null>(null);
   const [saveButtonState, setSaveButtonState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [existingCategories, setExistingCategories] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void LibraryService.getAllBooks()
+      .then((books) => {
+        if (!active) return;
+        const suggestions = buildCategoryOptions(books)
+          .map((opt) => opt.name)
+          .filter((name) => name !== 'Koleksi Umum')
+          .slice(0, 12);
+        setExistingCategories(suggestions);
+      })
+      .catch(() => {
+        /* abaikan bila katalog belum siap */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -209,15 +234,21 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           ...res.metadata,
           stockCount: normalizeStockCount(res.metadata.stockCount),
         });
-        notify({
-          tone: 'success',
-          title: 'Buku terdeteksi',
-          description: `“${res.metadata.title}” siap diperiksa dan disimpan ke rak.`,
-        });
-        if (!res.success && res.error) {
+        if (res.success && res.metadata.title.trim()) {
+          notify({
+            tone: 'success',
+            title: 'Buku terdeteksi',
+            description: `“${res.metadata.title}” siap diperiksa dan disimpan ke rak.`,
+          });
+        } else if (res.error) {
           setLookupStatus({
             type: res.errorType || 'general',
             message: res.error,
+          });
+          notify({
+            tone: 'warning',
+            title: 'Metadata belum ditemukan',
+            description: res.error,
           });
         }
         // Pengecekan ulang katalog setelah lookup metadata, karena buku mungkin
@@ -453,16 +484,28 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             </div>
           </div>
 
-          {(lookupStatus.type === 'timeout' || lookupStatus.type === 'network_error' || lookupStatus.type === 'rate_limited' || lookupStatus.type === 'provider_error' || lookupStatus.type === 'not_found') && isbnInput && (
-            <button
-              type="button"
-              onClick={() => handleIsbnLookup(isbnInput)}
-              className="inline-flex min-h-[46px] touch-target shrink-0 items-center gap-1.5 rounded-full bg-warning px-5 text-xs font-semibold text-on-primary hover:bg-warning-hover"
-            >
-              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-              <span>Coba lagi</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isSupabaseConfigured && onOpenSettings && lookupStatus.message.includes('Supabase') && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="btn-primary-tactile inline-flex min-h-[46px] touch-target items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
+              >
+                <Settings className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                <span>Buka Pengaturan Koneksi</span>
+              </button>
+            )}
+            {(lookupStatus.type === 'timeout' || lookupStatus.type === 'network_error' || lookupStatus.type === 'rate_limited' || lookupStatus.type === 'provider_error' || lookupStatus.type === 'not_found') && isbnInput && (
+              <button
+                type="button"
+                onClick={() => handleIsbnLookup(isbnInput)}
+                className="inline-flex min-h-[46px] touch-target shrink-0 items-center gap-1.5 rounded-full bg-warning px-5 text-xs font-semibold text-on-primary hover:bg-warning-hover"
+              >
+                <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                <span>Coba lagi</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -640,14 +683,14 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   )}
                 </div>
 
-                <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex-1 min-w-0 space-y-2">
                   <input
                     type="text"
                     aria-label="Judul buku"
                     value={metadata.title}
                     onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
-                    className="w-full font-book text-[16px] font-semibold leading-snug text-on-surface bg-transparent border-b border-outline-variant focus:border-secondary focus:outline-hidden pb-0.5"
-                    placeholder="Judul Buku"
+                    className="w-full font-book text-[16px] font-semibold leading-snug text-on-surface px-3 py-1.5 rounded-[10px] bg-surface-container/75 border border-outline-variant/65 focus:bg-surface-container-high focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 focus:outline-none transition-colors placeholder-on-surface-variant"
+                    placeholder="Ketik judul buku..."
                     required
                   />
                   <input
@@ -657,7 +700,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     onChange={(e) =>
                       setMetadata({ ...metadata, subtitle: e.target.value || undefined })
                     }
-                    className="w-full text-xs text-on-surface-subtle bg-transparent border-b border-transparent hover:border-outline-variant focus:border-secondary focus:outline-hidden"
+                    className="w-full text-xs text-on-surface-subtle px-3 py-1.5 rounded-[10px] bg-surface-container/60 border border-outline-variant/55 focus:bg-surface-container-high focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 focus:outline-none transition-colors placeholder-on-surface-variant"
                     placeholder="Subjudul (opsional)"
                   />
                   <input
@@ -670,7 +713,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         authors: e.target.value.split(',').map((s) => s.trim()),
                       })
                     }
-                    className="w-full text-[13px] text-on-surface-variant bg-transparent border-b border-transparent hover:border-outline-variant focus:border-secondary focus:outline-hidden"
+                    className="w-full text-[13px] text-on-surface-variant px-3 py-1.5 rounded-[10px] bg-surface-container/60 border border-outline-variant/55 focus:bg-surface-container-high focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 focus:outline-none transition-colors placeholder-on-surface-variant"
                     placeholder="Nama penulis (pisahkan koma)"
                   />
                   <div className="pt-0.5 text-[11px] font-mono text-on-surface-variant tabular-nums">
@@ -744,6 +787,29 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     className="w-full min-h-[46px] px-3.5 py-2.5 bg-surface-container border border-transparent focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25 rounded-[14px] text-xs text-on-surface"
                     placeholder="Contoh: Fiksi"
                   />
+                  {existingCategories.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1.5" aria-label="Saran kategori dari rak">
+                      {existingCategories.slice(0, 6).map((catName) => {
+                        const isActive =
+                          (metadata.categories[0] || '').trim().toLowerCase() ===
+                          catName.toLowerCase();
+                        return (
+                          <button
+                            key={catName}
+                            type="button"
+                            onClick={() => setMetadata({ ...metadata, categories: [catName] })}
+                            className={`min-h-[28px] rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                              isActive
+                                ? 'bg-primary text-on-primary'
+                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                            }`}
+                          >
+                            {catName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="scan-language" className="block text-xs font-medium text-on-surface-variant mb-1">

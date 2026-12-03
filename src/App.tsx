@@ -449,6 +449,7 @@ function AppContent() {
             <Scanner
               onBookCataloged={handleBookCataloged}
               onNavigateToBookshelf={() => setCurrentTab('books')}
+              onOpenSettings={() => setCurrentTab('settings')}
             />
           )}
 
@@ -468,6 +469,9 @@ function AppContent() {
             <Settings
               updater={updater}
               userRole={activeRole}
+              cloudMode={isSupabaseConfigured}
+              userEmail={session?.user?.email ?? null}
+              onSignOut={isSupabaseConfigured ? handleSignOut : undefined}
               onRefreshAppState={handleRefreshApp}
             />
           )}

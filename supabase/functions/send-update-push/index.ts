@@ -6,6 +6,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webPush from "npm:web-push@3";
+import { isAllowedPushEndpoint } from "./endpointGuard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -78,7 +79,8 @@ serve(async (req) => {
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth");
   if (error) {
-    return jsonResponse(500, { error: "subscription_read_failed", detail: error.message });
+    console.error("subscription_read_failed:", error.message);
+    return jsonResponse(500, { error: "subscription_read_failed" });
   }
 
   let subject = Deno.env.get("VAPID_SUBJECT");
@@ -99,8 +101,14 @@ serve(async (req) => {
 
   let sent = 0;
   let failed = 0;
+  let skipped = 0;
   const dead: string[] = [];
   await Promise.all((subscriptions ?? []).map(async (subscription) => {
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      dead.push(subscription.id);
+      skipped += 1;
+      return;
+    }
     try {
       await webPush.sendNotification(
         {
@@ -124,5 +132,5 @@ serve(async (req) => {
     await supabase.from("push_subscriptions").delete().in("id", dead);
   }
 
-  return jsonResponse(200, { sent, failed, removed: dead.length, version });
+  return jsonResponse(200, { sent, failed, skipped, removed: dead.length, version });
 });
