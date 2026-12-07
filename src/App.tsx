@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { MainLayout } from './layouts/MainLayout';
 import { Book, LoanRecord, UserRole } from './types/library';
 import { getErrorMessage } from './lib/errorMessage';
+import { runScheduledCloudBackupIfDue } from './lib/cloudBackupScheduler';
 import { getLoanStatus, toLocalDateString } from './lib/loans';
 import { normalizeUserRole } from './lib/userRole';
 import { ToastProvider, useToast } from './components/ToastProvider';
@@ -311,6 +312,20 @@ function AppContent() {
     // Key on user id, not session object: TOKEN_REFRESHED for the same user
     // shouldn't re-run current_user_role + reload settings + reset roleLoading.
   }, [session?.user.id, appRefreshKey]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !session || !cloudRole) return;
+
+    const runScheduledBackup = () => {
+      void runScheduledCloudBackupIfDue().catch((error: unknown) => {
+        console.warn('Scheduled Supabase backup failed:', getErrorMessage(error));
+      });
+    };
+
+    runScheduledBackup();
+    const intervalId = window.setInterval(runScheduledBackup, 15 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [session?.user.id, cloudRole, appRefreshKey]);
 
   useEffect(() => {
     if (isSupabaseConfigured && cloudRole && !allowedTabs[cloudRole].includes(currentTab)) {

@@ -1,5 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
+const LOCK_SUPABASE_CONFIG = true;
+
 const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const envKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 export const buildTimeSupabaseUrl = envUrl;
@@ -63,21 +65,35 @@ export let isSupabaseConfigured = false;
 export let supabase: SupabaseClient | null = null;
 export let metadataSupabase: SupabaseClient | null = createSupabaseClient(envUrl, envKey);
 
-const storedConfig = getStoredConfig();
+if (LOCK_SUPABASE_CONFIG && typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem('readowl_supabase_url');
+    localStorage.removeItem('readowl_supabase_key');
+  } catch {
+    // ignore storage failures
+  }
+}
+
+const storedConfig = LOCK_SUPABASE_CONFIG ? { url: '', key: '' } : getStoredConfig();
 effectiveSupabaseUrl = storedConfig.url || envUrl;
 effectiveSupabaseKey = storedConfig.key || envKey;
-isSupabaseConfigured = isValidConfig(effectiveSupabaseUrl, effectiveSupabaseKey);
 supabase = createSupabaseClient(effectiveSupabaseUrl, effectiveSupabaseKey);
+isSupabaseConfigured = supabase !== null;
 
 function refreshSupabaseClient(url: string, key: string): void {
   effectiveSupabaseUrl = url;
   effectiveSupabaseKey = key;
-  isSupabaseConfigured = isValidConfig(url, key);
   supabase = createSupabaseClient(url, key);
+  isSupabaseConfigured = supabase !== null;
   metadataSupabase = createSupabaseClient(url, key);
 }
 
 export function resetSupabaseConfig(): void {
+  if (LOCK_SUPABASE_CONFIG) {
+    refreshSupabaseClient(envUrl, envKey);
+    return;
+  }
+
   try {
     localStorage.removeItem('readowl_supabase_url');
     localStorage.removeItem('readowl_supabase_key');
@@ -148,6 +164,10 @@ export function validateSupabaseConfigInput(
  * Configure or update Supabase credentials dynamically
  */
 export function configureSupabase(url: string, key: string): { success: boolean; error?: string } {
+  if (LOCK_SUPABASE_CONFIG) {
+    return { success: false, error: 'Koneksi Supabase dikunci pada build ini; ubah VITE_* saat build, bukan runtime.' };
+  }
+
   const validation = validateSupabaseConfigInput(url, key, envUrl);
   if (!validation.ok) {
     return { success: false, error: validation.error };

@@ -53,6 +53,11 @@ import {
 } from '../lib/localBackup';
 import { saveBackupToSupabase } from '../lib/cloudBackup';
 import {
+  readBackupSchedule,
+  setBackupScheduleFrequency,
+  type BackupFrequency,
+} from '../lib/cloudBackupScheduler';
+import {
   buildTimeSupabaseUrl,
   configureSupabase,
   effectiveSupabaseKey,
@@ -62,6 +67,8 @@ import {
   supabase,
 } from '../lib/supabase';
 import { roleLabel } from '../lib/userRole';
+
+const HIDE_DATABASE_CONNECTION_UI = true;
 
 interface RoleAssignment {
   user_id: string;
@@ -109,6 +116,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [localSummary, setLocalSummary] = useState(() => getLocalStorageSummary());
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
+  const [backupScheduleFrequency, setBackupScheduleFrequencyState] = useState<BackupFrequency>(
+    () => readBackupSchedule().frequency,
+  );
   const [confirmClearLocal, setConfirmClearLocal] = useState(false);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
@@ -530,7 +540,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     () => [
       { id: 'akun', href: '#akun', label: 'Akun & data' },
       { id: 'profil', href: '#profil', label: 'Profil perpustakaan' },
-      { id: 'koneksi', href: '#koneksi', label: 'Koneksi database' },
+      ...(HIDE_DATABASE_CONNECTION_UI ? [] : [{ id: 'koneksi', href: '#koneksi', label: 'Koneksi database' }]),
       ...(canManageRoles ? [{ id: 'akses', href: '#akses', label: 'Peran & akses' }] : []),
       { id: 'sistem', href: '#sistem', label: 'Aplikasi & notifikasi' },
     ],
@@ -920,17 +930,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </div>
 
-            {/* Local JSON backup & storage row */}
-            <div className="p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-semibold text-on-surface">
-                    Penyimpanan sementara &amp; cadangan JSON lokal
-                  </h3>
-                  <p className="text-xs text-on-surface-subtle mt-0.5">
-                    {cloudMode ? (
-                      'Data utama tersinkron ke Cloud Supabase. Anda tetap bisa mengunduh salinan cadangan JSON ke perangkat ini (tanpa kunci API atau token login).'
-                    ) : (
+            {/* Backup & storage */}
+            <div className="p-4 sm:p-5 space-y-4">
+              <div className="max-w-2xl">
+                <h3 className="text-sm font-semibold text-on-surface">
+                  Cadangan data
+                </h3>
+                <p className="text-xs leading-5 text-on-surface-subtle mt-1">
+                  {cloudMode ? (
+                    'Data utama tersinkron ke Cloud Supabase. Buat backup tambahan atau unduh salinan JSON. Backup tidak memuat kunci API atau token login.'
+                  ) : (
                       <>
                         Tersimpan di perangkat ini: <span className="font-semibold text-on-surface tabular-nums">{localSummary.bookCount} buku</span>,{' '}
                         <span className="font-semibold text-on-surface tabular-nums">{localSummary.loanCount} pinjaman</span>{' '}
@@ -944,7 +953,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     )}
                   </p>
                 </div>
-              </div>
 
               {backupError && (
                 <p
@@ -955,12 +963,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={backupBusy}
                   onClick={() => void handleDownloadBackup()}
-                  className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
+                  className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
                   <span>{backupBusy ? 'Menyiapkan...' : 'Unduh cadangan (.json)'}</span>
@@ -971,7 +979,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     disabled={backupBusy}
                     onClick={() => void handleSaveCloudBackup()}
-                    className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-primary-container/80 px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container disabled:opacity-45 transition-colors"
+                    className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-primary-container/80 px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container disabled:opacity-45 transition-colors"
                   >
                     <Cloud className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
                     <span>{backupBusy ? 'Menyiapkan...' : 'Simpan backup ke Supabase'}</span>
@@ -992,26 +1000,56 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       type="button"
                       disabled={backupBusy}
                       onClick={() => restoreInputRef.current?.click()}
-                      className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
+                      className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
                     >
                       <Upload className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
                       <span>Pulihkan (.json)</span>
                     </button>
-
-                    {!confirmClearLocal && (
-                      <button
-                        type="button"
-                        disabled={backupBusy}
-                        onClick={() => setConfirmClearLocal(true)}
-                        className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-error-container/65 px-4 text-xs font-semibold text-error hover:bg-error-container disabled:opacity-45 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
-                        <span>Hapus data lokal</span>
-                      </button>
-                    )}
                   </>
                 )}
               </div>
+
+              {cloudMode && (
+                <div className="rounded-[14px] border border-outline-variant/80 bg-surface-container p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="backup-schedule" className="text-xs font-semibold text-on-surface">
+                      Cadangan otomatis
+                    </label>
+                    <span className="text-[11px] font-medium text-on-surface-subtle">
+                      {backupScheduleFrequency === 'off' ? 'Nonactive' : backupScheduleFrequency}
+                    </span>
+                  </div>
+                  <select
+                    id="backup-schedule"
+                    value={backupScheduleFrequency}
+                    onChange={(event) => {
+                      const frequency = event.target.value as BackupFrequency;
+                      setBackupScheduleFrequencyState(setBackupScheduleFrequency(frequency).frequency);
+                    }}
+                    className="w-full rounded-[12px] border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-xs font-medium text-on-surface"
+                  >
+                    <option value="off">Nonactive / Off</option>
+                    <option value="daily">Harian (Daily)</option>
+                    <option value="weekly">Mingguan (Weekly)</option>
+                    <option value="monthly">Bulanan (Monthly)</option>
+                  </select>
+                  <p className="text-[11px] leading-4 text-on-surface-subtle">
+                    Jalan hanya kalau app terbuka, login, cloud aktif, dan interval jatuh tempo. Backup baru dibuat tanpa data kredensial.
+                  </p>
+                </div>
+              )}
+
+              {!cloudMode && !confirmClearLocal && (
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={() => setConfirmClearLocal(true)}
+                  className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-error-container/65 px-4 text-xs font-semibold text-error hover:bg-error-container disabled:opacity-45 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                  <span>Hapus data lokal</span>
+                </button>
+              )}
 
               {!cloudMode && confirmClearLocal && (
                 <div
@@ -1164,7 +1202,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </section>
 
             {/* 2. Database Connection */}
-            {(() => {
+            {!HIDE_DATABASE_CONNECTION_UI && (() => {
               const isConfigExpanded =
                 !isSupabaseConfigured ||
                 showSupabaseConfig ||
