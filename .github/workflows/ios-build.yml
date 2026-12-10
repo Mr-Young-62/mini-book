@@ -85,7 +85,7 @@ jobs:
             -derivedDataPath ios/build-sim \
             CODE_SIGNING_ALLOWED=NO \
             build
-          (cd ios/build-sim/Build/Products/Release-iphonesimulator && zip -qr "../../../../ios-artifacts/MeelieFont-ios-simulator.app.zip" App.app)
+          (cd ios/build-sim/Build/Products/Release-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/ios-artifacts/MeelieFont-ios-simulator.app.zip" App.app)
 
       - name: Build unsigned iOS IPA (for Sideloadly / AltStore / SideStore)
         run: |
@@ -102,7 +102,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
           cp -R ios/build-device-unsigned/Build/Products/Release-iphoneos/App.app ios/unsigned-ipa/Payload/App.app
-          (cd ios/unsigned-ipa && zip -qr "../../ios-artifacts/MeelieFont-unsigned.ipa" Payload)
+          (cd ios/unsigned-ipa && zip -qr "$GITHUB_WORKSPACE/ios-artifacts/MeelieFont-unsigned.ipa" Payload)
           test -s ios-artifacts/MeelieFont-unsigned.ipa
 
       - name: Build signed IPA (when Apple signing secrets are configured)
