@@ -8,6 +8,12 @@ coverage/
 !.env.example
 android/app/google-services.json
 android/app/*.jks
+ios/App/App/GoogleService-Info.plist
+ios/build-sim/
+ios/build-device/
+ios/build-device-unsigned/
+ios/unsigned-ipa/
+ios-artifacts/
 *.keystore
 supabase/.temp/
 src-tauri/target/

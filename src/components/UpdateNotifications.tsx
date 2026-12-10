@@ -1,7 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { FirebaseMessaging } from '@capacitor-firebase/messaging';
-import { enableAndroidNotifications, isAndroidPlatform } from '../services/pushService';
+import { getErrorMessage } from '../lib/errorMessage';
+import {
+  enableNativePushNotifications,
+  isNativeIosPlatform,
+  isNativePushPlatform,
+} from '../services/pushService';
 
 interface UpdateNotificationsProps {
   onUpdateSignal?: () => void;
@@ -15,7 +20,7 @@ export const UpdateNotifications: React.FC<UpdateNotificationsProps> = ({ onUpda
   }, [onUpdateSignal]);
 
   useEffect(() => {
-    if (!isAndroidPlatform()) return;
+    if (!isNativePushPlatform()) return;
 
     let active = true;
     const listeners: PluginListenerHandle[] = [];
@@ -32,10 +37,16 @@ export const UpdateNotifications: React.FC<UpdateNotificationsProps> = ({ onUpda
         }
         listeners.push(receivedListener, actionListener);
 
-        await enableAndroidNotifications();
+        await enableNativePushNotifications();
         if (!active) return;
       } catch (error) {
-        if (active) console.error('Could not enable Android update notifications:', error);
+        if (!active) return;
+        const message = getErrorMessage(error);
+        if (isNativeIosPlatform() && /GoogleService-Info\.plist|not configured/i.test(message)) {
+          console.warn('iOS push notifications skipped: GoogleService-Info.plist is not configured.');
+          return;
+        }
+        console.error('Could not enable mobile update notifications:', error);
       }
     };
 

@@ -11,7 +11,7 @@ export interface PushSubscriptionPayload {
   auth: string;
 }
 
-export type NotificationPlatform = 'android' | 'web' | 'unsupported';
+export type NotificationPlatform = 'android' | 'ios' | 'web' | 'unsupported';
 
 export interface NotificationStatus {
   platform: NotificationPlatform;
@@ -35,6 +35,14 @@ export function isAndroidPlatform(): boolean {
   return Capacitor.getPlatform() === 'android';
 }
 
+export function isNativeIosPlatform(): boolean {
+  return Capacitor.getPlatform() === 'ios';
+}
+
+export function isNativePushPlatform(): boolean {
+  return isAndroidPlatform() || isNativeIosPlatform();
+}
+
 export function isIosDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -48,6 +56,7 @@ export function isIosStandalone(): boolean {
 
 export function getNotificationPlatform(): NotificationPlatform {
   if (isAndroidPlatform()) return 'android';
+  if (isNativeIosPlatform()) return 'ios';
   return isWebPushSupported() ? 'web' : 'unsupported';
 }
 
@@ -155,19 +164,21 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   if (error) throw new Error(`Langganan notifikasi gagal dihapus: ${getSupabaseErrorMessage(error)}`);
 }
 
-export async function disableAndroidNotifications(): Promise<void> {
-  if (!isAndroidPlatform()) return;
+export async function disableNativePushNotifications(): Promise<void> {
+  if (!isNativePushPlatform()) return;
   await FirebaseMessaging.unsubscribeFromTopic({ topic: updateTopic });
 }
 
-export async function getAndroidNotificationStatus(): Promise<string> {
-  if (!isAndroidPlatform()) return 'unsupported';
+export async function getNativePushNotificationStatus(): Promise<string> {
+  if (!isNativePushPlatform()) return 'unsupported';
   const { receive } = await FirebaseMessaging.checkPermissions();
   return receive;
 }
 
-export async function enableAndroidNotifications(): Promise<void> {
-  if (!isAndroidPlatform()) throw new Error('Notifikasi Android hanya tersedia di aplikasi Android.');
+export async function enableNativePushNotifications(): Promise<void> {
+  if (!isNativePushPlatform()) {
+    throw new Error('Notifikasi push native hanya tersedia di aplikasi Android atau iOS.');
+  }
   const current = await FirebaseMessaging.checkPermissions();
   const receive = current.receive === 'granted'
     ? current.receive
@@ -176,10 +187,25 @@ export async function enableAndroidNotifications(): Promise<void> {
   await FirebaseMessaging.subscribeToTopic({ topic: updateTopic });
 }
 
+export async function disableAndroidNotifications(): Promise<void> {
+  if (!isAndroidPlatform()) return;
+  await disableNativePushNotifications();
+}
+
+export async function getAndroidNotificationStatus(): Promise<string> {
+  if (!isAndroidPlatform()) return 'unsupported';
+  return getNativePushNotificationStatus();
+}
+
+export async function enableAndroidNotifications(): Promise<void> {
+  if (!isAndroidPlatform()) throw new Error('Notifikasi Android hanya tersedia di aplikasi Android.');
+  await enableNativePushNotifications();
+}
+
 export async function getNotificationStatus(): Promise<NotificationStatus> {
   const platform = getNotificationPlatform();
-  if (platform === 'android') {
-    const permission = await getAndroidNotificationStatus().catch(() => 'prompt');
+  if (platform === 'android' || platform === 'ios') {
+    const permission = await getNativePushNotificationStatus().catch(() => 'prompt');
     return {
       platform,
       supported: true,

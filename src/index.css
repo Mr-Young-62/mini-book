@@ -1455,6 +1455,35 @@
   }
 }
 
+@keyframes playStoreRingSpin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes playStoreRingDash {
+  0% {
+    stroke-dasharray: 12, 176;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 118, 176;
+    stroke-dashoffset: -44;
+  }
+  100% {
+    stroke-dasharray: 12, 176;
+    stroke-dashoffset: -175.9;
+  }
+}
+
+.play-store-ring-spin {
+  animation: playStoreRingSpin 1.4s linear infinite;
+}
+
+.play-store-ring-dash {
+  animation: playStoreRingDash 1.4s ease-in-out infinite;
+}
+
 .skeleton {
   background: linear-gradient(
     90deg,

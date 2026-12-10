@@ -27,9 +27,11 @@ import {
   enableAndroidNotifications,
   getNotificationStatus,
   getPushSubscription,
+  getVapidPublicKey,
   isAndroidPlatform,
   isIosDevice,
   isIosStandalone,
+  isValidVapidPublicKey,
   isWebPushSupported,
   NotificationStatus,
   savePushSubscription,
@@ -41,7 +43,7 @@ import { LibraryService } from '../services/libraryService';
 import { LoanService } from '../services/loanService';
 import { LibrarySettings, UserRole } from '../types/library';
 import { Skeleton } from '../components/Skeleton';
-import { RoleOption, RoleSelect } from '../components/RoleSelect';
+import { OptionSelect, RoleOption, RoleSelect, type SelectOption } from '../components/RoleSelect';
 import { useToast } from '../components/ToastProvider';
 import { toLocalDateString } from '../lib/loans';
 import {
@@ -67,6 +69,29 @@ import {
   supabase,
 } from '../lib/supabase';
 import { roleLabel } from '../lib/userRole';
+
+const BACKUP_SCHEDULE_OPTIONS: readonly SelectOption<BackupFrequency>[] = [
+  {
+    value: 'off',
+    label: 'Nonaktif',
+    description: 'Cadangan otomatis dimatikan; buat cadangan secara manual.',
+  },
+  {
+    value: 'daily',
+    label: 'Harian',
+    description: 'Cadangkan otomatis setiap 24 jam saat aplikasi terbuka.',
+  },
+  {
+    value: 'weekly',
+    label: 'Mingguan',
+    description: 'Cadangkan otomatis setiap 7 hari saat aplikasi terbuka.',
+  },
+  {
+    value: 'monthly',
+    label: 'Bulanan',
+    description: 'Cadangkan otomatis setiap 30 hari saat aplikasi terbuka.',
+  },
+];
 
 const HIDE_DATABASE_CONNECTION_UI = true;
 
@@ -141,6 +166,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [pushSupported] = useState(() => isWebPushSupported());
+  const [pushConfigured] = useState(() => isValidVapidPublicKey(getVapidPublicKey()));
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
@@ -1009,35 +1035,55 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               </div>
 
-              {cloudMode && (
-                <div className="rounded-[14px] border border-outline-variant/80 bg-surface-container p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label htmlFor="backup-schedule" className="text-xs font-semibold text-on-surface">
-                      Cadangan otomatis
-                    </label>
-                    <span className="text-[11px] font-medium text-on-surface-subtle">
-                      {backupScheduleFrequency === 'off' ? 'Nonactive' : backupScheduleFrequency}
-                    </span>
+              {cloudMode && (() => {
+                const activeBackupOption =
+                  BACKUP_SCHEDULE_OPTIONS.find((opt) => opt.value === backupScheduleFrequency) ??
+                  BACKUP_SCHEDULE_OPTIONS[0];
+                const isBackupActive = backupScheduleFrequency !== 'off';
+                return (
+                  <div className="rounded-[14px] border border-outline-variant/80 bg-surface-container p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="backup-schedule" className="text-xs font-semibold text-on-surface">
+                        Cadangan otomatis
+                      </label>
+                      <span
+                        className={`rounded-[10px] px-2.5 py-0.5 text-[11px] font-semibold ${
+                          isBackupActive
+                            ? 'bg-primary-container text-on-primary-container'
+                            : 'bg-surface-container-high text-on-surface-variant'
+                        }`}
+                      >
+                        {activeBackupOption.label}
+                      </span>
+                    </div>
+                    <OptionSelect<BackupFrequency>
+                      triggerId="backup-schedule"
+                      ariaLabel="Jadwal cadangan otomatis"
+                      sheetTitle="Jadwal cadangan otomatis"
+                      closeLabel="Tutup pemilih jadwal cadangan"
+                      value={backupScheduleFrequency}
+                      options={BACKUP_SCHEDULE_OPTIONS}
+                      matchTriggerWidth
+                      triggerClassName="w-full bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant/80"
+                      onChange={(frequency) => {
+                        const updated = setBackupScheduleFrequency(frequency).frequency;
+                        setBackupScheduleFrequencyState(updated);
+                        const chosen = BACKUP_SCHEDULE_OPTIONS.find((opt) => opt.value === updated);
+                        notify({
+                          tone: 'success',
+                          title: updated === 'off'
+                            ? 'Cadangan otomatis dinonaktifkan'
+                            : `Cadangan otomatis: ${chosen?.label ?? updated}`,
+                          description: chosen?.description,
+                        });
+                      }}
+                    />
+                    <p className="text-[11px] leading-4 text-on-surface-subtle">
+                      Berjalan otomatis saat aplikasi terbuka, sudah masuk akun, dan interval jatuh tempo. Cadangan tidak memuat kunci API atau token.
+                    </p>
                   </div>
-                  <select
-                    id="backup-schedule"
-                    value={backupScheduleFrequency}
-                    onChange={(event) => {
-                      const frequency = event.target.value as BackupFrequency;
-                      setBackupScheduleFrequencyState(setBackupScheduleFrequency(frequency).frequency);
-                    }}
-                    className="w-full rounded-[12px] border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-xs font-medium text-on-surface"
-                  >
-                    <option value="off">Nonactive / Off</option>
-                    <option value="daily">Harian (Daily)</option>
-                    <option value="weekly">Mingguan (Weekly)</option>
-                    <option value="monthly">Bulanan (Monthly)</option>
-                  </select>
-                  <p className="text-[11px] leading-4 text-on-surface-subtle">
-                    Jalan hanya kalau app terbuka, login, cloud aktif, dan interval jatuh tempo. Backup baru dibuat tanpa data kredensial.
-                  </p>
-                </div>
-              )}
+                );
+              })()}
 
               {!cloudMode && !confirmClearLocal && (
                 <button
@@ -1712,37 +1758,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               {updater.platform !== 'desktop' &&
                 updater.status === 'disabled' && (
-                  <div className="space-y-1 text-xs text-on-surface-subtle">
-                    <p>
-                      {updater.statusMessage || (updater.platform === 'android'
-                        ? 'Pemeriksaan pembaruan hanya aktif pada build rilis Android.'
-                        : 'Pemeriksaan pembaruan tersedia di build Android dan desktop.')}
-                    </p>
-                    {!updater.config.enabled && (
-                      <p className="font-mono text-[11px] text-error">
-                        {updater.config.manifestUrl
-                          ? `versionCode=${updater.config.currentVersionCode}`
-                          : 'VITE_UPDATE_MANIFEST_URL belum diatur'}
-                      </p>
-                    )}
-                  </div>
+                  <p className="text-xs text-on-surface-subtle">
+                    {updater.platform === 'ios'
+                      ? 'Pembaruan aplikasi iOS dikelola melalui App Store atau TestFlight.'
+                      : updater.platform === 'android'
+                        ? 'Pemeriksaan pembaruan otomatis hanya aktif pada build rilis Android.'
+                        : 'Aplikasi web selalu memuat versi terbaru secara otomatis saat halaman dimuat ulang.'}
+                  </p>
                 )}
 
-              <button
-                type="button"
-                onClick={() => void updater.checkManually()}
-                disabled={updater.checking}
-                className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${updater.checking ? 'animate-spin' : ''}`}
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <span>
-                  {updater.checking ? 'Memeriksa...' : 'Periksa pembaruan'}
-                </span>
-              </button>
+              {(updater.platform === 'desktop' || updater.config.enabled) && (
+                <button
+                  type="button"
+                  onClick={() => void updater.checkManually()}
+                  disabled={updater.checking}
+                  className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${updater.checking ? 'animate-spin' : ''}`}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {updater.checking ? 'Memeriksa...' : 'Periksa pembaruan'}
+                  </span>
+                </button>
+              )}
             </div>
 
             {/* Push Notifications Sibling Row */}
@@ -1775,7 +1816,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   Dapatkan pemberitahuan saat versi baru aplikasi tersedia di perangkat ini.
                 </p>
 
-                {iosBrowserHint && (
+                {!pushConfigured && (
+                  <p className="rounded-[12px] bg-surface-container-low p-3 text-xs text-on-surface-subtle">
+                    Notifikasi web push belum diaktifkan pada build ini (menunggu kunci VAPID pada konfigurasi deploy).
+                  </p>
+                )}
+
+                {iosBrowserHint && pushConfigured && (
                   <p className="rounded-[12px] bg-warning-container p-3 text-xs text-on-warning-container">
                     iOS hanya mengirim notifikasi ke aplikasi yang terpasang di Layar Utama. Di Safari, pilih <strong>Bagikan</strong> lalu{' '}
                     <strong>Tambahkan ke Layar Utama</strong>, kemudian aktifkan dari sana.
@@ -1791,32 +1838,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </p>
                 )}
 
-                <div>
-                  {pushSubscribed ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleDisablePush()}
-                      disabled={pushBusy}
-                      className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
-                    >
-                      <span>
-                        {pushBusy ? 'Memproses...' : 'Nonaktifkan notifikasi'}
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleEnablePush()}
-                      disabled={pushBusy}
-                      className="btn-primary-tactile inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-[0.38]"
-                    >
-                      <BellRing className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>
-                        {pushBusy ? 'Mengaktifkan...' : 'Aktifkan notifikasi'}
-                      </span>
-                    </button>
-                  )}
-                </div>
+                {pushConfigured && (
+                  <div>
+                    {pushSubscribed ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleDisablePush()}
+                        disabled={pushBusy}
+                        className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
+                      >
+                        <span>
+                          {pushBusy ? 'Memproses...' : 'Nonaktifkan notifikasi'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleEnablePush()}
+                        disabled={pushBusy}
+                        className="btn-primary-tactile inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-[0.38]"
+                      >
+                        <BellRing className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                        <span>
+                          {pushBusy ? 'Mengaktifkan...' : 'Aktifkan notifikasi'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </section>

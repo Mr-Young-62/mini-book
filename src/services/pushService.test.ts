@@ -1,7 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { describeNotificationError, isWebPushSupported, isValidVapidPublicKey, urlBase64ToUint8Array } from './pushService';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
+import {
+  describeNotificationError,
+  getNotificationPlatform,
+  isNativeIosPlatform,
+  isNativePushPlatform,
+  isValidVapidPublicKey,
+  isWebPushSupported,
+  urlBase64ToUint8Array,
+} from './pushService';
 
 describe('pushService', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('decodes url-safe base64 VAPID keys to bytes', () => {
     // "hello" → aGVsbG8= ; url-safe form drops padding and uses -_
     const bytes = urlBase64ToUint8Array('aGVsbG8');
@@ -31,5 +44,12 @@ describe('pushService', () => {
 
   it('renders object errors as readable messages', () => {
     expect(describeNotificationError({ message: 'relasi tidak ada' })).toBe('relasi tidak ada');
+  });
+
+  it('recognizes native iOS as a native push platform', () => {
+    vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+    expect(isNativeIosPlatform()).toBe(true);
+    expect(isNativePushPlatform()).toBe(true);
+    expect(getNotificationPlatform()).toBe('ios');
   });
 });

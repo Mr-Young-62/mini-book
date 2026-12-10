@@ -47,7 +47,7 @@ export interface DesktopUpdateState {
   manualStatus: 'idle' | 'available' | 'up_to_date' | 'error';
 }
 
-export type UpdaterPlatform = 'android' | 'desktop' | 'web';
+export type UpdaterPlatform = 'android' | 'ios' | 'desktop' | 'web';
 
 export interface UpdaterApi {
   platform: UpdaterPlatform;
@@ -134,7 +134,9 @@ export function useAppUpdater(): UpdaterApi {
     ? 'desktop'
     : Capacitor.getPlatform() === 'android'
       ? 'android'
-      : 'web';
+      : Capacitor.getPlatform() === 'ios'
+        ? 'ios'
+        : 'web';
 
   const runCheck = useCallback(async (manual: boolean, force = false, versionCodeOverride?: number) => {
     setChecking(true);
@@ -282,7 +284,7 @@ export function useAppUpdater(): UpdaterApi {
   // Keep checking while the app stays open so a release published later still
   // raises the "update / later" popup without needing a restart.
   useEffect(() => {
-    if (platform === 'desktop') return;
+    if (platform === 'desktop' || platform === 'ios') return;
     const interval = window.setInterval(() => {
       void runCheck(false);
     }, 6 * 60 * 60 * 1000);
@@ -303,6 +305,17 @@ export function useAppUpdater(): UpdaterApi {
 
   const checkManually = useCallback(() => {
     if (platform === 'desktop') return runDesktopCheck(true);
+    if (platform === 'ios') {
+      setResult({
+        status: 'disabled',
+        manifest: null,
+        forced: false,
+        dismissed: false,
+        reason: 'ios-store-managed',
+        message: 'Pembaruan aplikasi iOS dikelola melalui App Store atau TestFlight.',
+      });
+      return Promise.resolve();
+    }
     return runCheck(true);
   }, [platform, runCheck, runDesktopCheck]);
 
@@ -311,6 +324,7 @@ export function useAppUpdater(): UpdaterApi {
       void runDesktopCheck(false);
       return;
     }
+    if (platform === 'ios') return;
     void runCheck(false, true);
   }, [platform, runCheck, runDesktopCheck]);
 

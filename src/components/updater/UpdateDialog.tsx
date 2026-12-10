@@ -6,6 +6,7 @@ import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { openDownloadUrl, type UpdateManifest } from '../../services/updateService';
 import type { AndroidUpdateMode } from '../../types/updater';
+import { PlayStoreUpdateProgress } from './PlayStoreUpdateProgress';
 
 interface UpdateDialogProps {
   manifest: UpdateManifest;
@@ -105,6 +106,42 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
           </div>
 
           <div className="space-y-3 p-5 modal-follow-through">
+            <PlayStoreUpdateProgress
+              active={downloading}
+              indeterminate={
+                download.phase === 'verifying' ||
+                download.total <= 0 ||
+                download.received <= 0
+              }
+              ready={download.phase === 'ready'}
+              percent={percent}
+              title={`MeelieFont v${manifest.version}`}
+              statusText={
+                download.phase === 'verifying'
+                  ? 'Memasang pembaruan...'
+                  : download.phase === 'downloading'
+                    ? download.total > 0 && download.received > 0
+                      ? `Mengunduh ${percent}%`
+                      : 'Menyiapkan unduhan...'
+                    : download.phase === 'ready'
+                      ? download.result
+                        ? 'Siap dipasang'
+                        : 'Pembaruan terpasang'
+                      : mode === 'ota'
+                        ? 'Pembaruan cepat dalam aplikasi'
+                        : 'Paket pembaruan Android'
+              }
+              detailText={
+                downloading && download.total > 0
+                  ? `${formatBytes(download.received)} / ${formatBytes(download.total)}`
+                  : download.phase === 'idle'
+                    ? `Ukuran unduhan ${formatBytes(
+                        mode === 'ota' ? (manifest.bundleFileSize ?? manifest.fileSize) : manifest.fileSize,
+                      )}`
+                    : null
+              }
+            />
+
             {manifest.changelog.length > 0 && (
               <div>
                 <h3 className="mb-1.5 text-xs font-semibold text-on-surface-variant">Catatan rilis</h3>
@@ -121,18 +158,6 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
                 ? 'Pembaruan akan dipasang langsung di dalam aplikasi tanpa menginstal ulang APK.'
                 : 'Pembaruan ini memperbarui paket Android di tempat. Data dan akun Anda tetap tersimpan.'}
             </p>
-
-            {downloading && (
-              <div className="space-y-1.5">
-                <div className="h-2 overflow-hidden rounded-full bg-outline-variant">
-                  <div className="h-full bg-primary transition-[width] duration-300 ease-standard" style={{ width: `${percent}%` }} />
-                </div>
-                <div className="flex justify-between tabular-nums text-[11px] font-medium text-on-surface-subtle">
-                  <span>{download.phase === 'verifying' ? 'Memasang...' : `Mengunduh ${percent}%`}</span>
-                  <span>{formatBytes(download.received)} / {formatBytes(download.total)}</span>
-                </div>
-              </div>
-            )}
 
             {download.phase === 'ready' && (
               <p className="rounded-[12px] bg-primary-container p-3 text-[11px] font-medium text-on-primary-container">

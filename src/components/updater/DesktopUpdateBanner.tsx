@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, RefreshCw, X } from 'lucide-react';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { PlayStoreUpdateProgress } from './PlayStoreUpdateProgress';
 
 interface DesktopUpdateBannerProps {
   version: string | null;
@@ -137,6 +138,25 @@ export const DesktopUpdateDialog: React.FC<DesktopUpdateDialogProps> = ({
           </div>
 
           <div className="space-y-3 p-5 modal-follow-through">
+            <PlayStoreUpdateProgress
+              active={downloading}
+              indeterminate={total <= 0 || received <= 0}
+              percent={percent}
+              title={version ? `MeelieFont v${version}` : 'MeelieFont'}
+              statusText={
+                downloading
+                  ? total > 0 && received > 0
+                    ? `Mengunduh & memasang ${percent}%`
+                    : 'Mengunduh & memasang...'
+                  : 'Pembaruan aplikasi desktop siap'
+              }
+              detailText={
+                downloading && total > 0
+                  ? `${formatBytes(received)} / ${formatBytes(total)}`
+                  : null
+              }
+            />
+
             {noteLines.length > 0 && (
               <div>
                 <h3 className="mb-1.5 text-xs font-semibold text-on-surface-variant">Catatan rilis</h3>
@@ -151,21 +171,6 @@ export const DesktopUpdateDialog: React.FC<DesktopUpdateDialogProps> = ({
             <p className="rounded-[12px] bg-surface-container-low p-3 text-[11px] text-on-surface-body">
               Pembaruan akan diunduh, dipasang ke dalam aplikasi, dan aplikasi akan dimulai ulang secara otomatis.
             </p>
-
-            {downloading && (
-              <div className="space-y-1.5">
-                <div className="h-2 overflow-hidden rounded-full bg-outline-variant">
-                  <div
-                    className={`h-full transition-[width] duration-300 ease-standard ${total === 0 ? 'skeleton w-2/3' : 'bg-primary'}`}
-                    style={total > 0 ? { width: `${percent}%` } : undefined}
-                  />
-                </div>
-                <div className="flex justify-between tabular-nums text-[11px] font-medium text-on-surface-subtle">
-                  <span>{total > 0 ? `Mengunduh & memasang ${percent}%` : 'Mengunduh & memasang...'}</span>
-                  {total > 0 && <span>{formatBytes(received)} / {formatBytes(total)}</span>}
-                </div>
-              </div>
-            )}
 
             {error && <p className="text-[11px] text-error">{error}</p>}
           </div>

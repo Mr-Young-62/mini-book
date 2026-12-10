@@ -3,10 +3,25 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, X } from 'lucide-react';
 import type { UserRole } from '../types/library';
 
-export interface RoleOption {
-  value: UserRole;
+export interface SelectOption<T extends string = string> {
+  value: T;
   label: string;
   description?: string;
+}
+
+export type RoleOption = SelectOption<UserRole>;
+
+interface OptionSelectProps<T extends string> {
+  value: T;
+  options: readonly SelectOption<T>[];
+  onChange: (nextValue: T) => void;
+  ariaLabel: string;
+  sheetTitle?: string;
+  closeLabel?: string;
+  triggerId?: string;
+  triggerClassName?: string;
+  matchTriggerWidth?: boolean;
+  disabled?: boolean;
 }
 
 interface RoleSelectProps {
@@ -21,15 +36,20 @@ const POPOVER_WIDTH = 244;
 const POPOVER_ESTIMATED_HEIGHT = 248;
 
 /**
- * Custom Warm Paper role selector with desktop portal popover and mobile bottom sheet.
+ * Custom Warm Paper selector with desktop portal popover and mobile bottom sheet.
  */
-export const RoleSelect: React.FC<RoleSelectProps> = ({
+export function OptionSelect<T extends string>({
   value,
   options,
   onChange,
   ariaLabel,
+  sheetTitle = 'Pilih opsi',
+  closeLabel = 'Tutup pilihan',
+  triggerId,
+  triggerClassName,
+  matchTriggerWidth = false,
   disabled = false,
-}) => {
+}: OptionSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [isMobile, setIsMobile] = useState<boolean>(() => {
@@ -38,9 +58,10 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
     }
     return window.matchMedia('(max-width: 639px)').matches;
   });
-  const [coords, setCoords] = useState<{ top: number; left: number; placeAbove: boolean }>({
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number; placeAbove: boolean }>({
     top: 0,
     left: 0,
+    width: POPOVER_WIDTH,
     placeAbove: false,
   });
 
@@ -66,20 +87,21 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
 
     const rect = trigger.getBoundingClientRect();
     const margin = 12;
-    const width = Math.min(POPOVER_WIDTH, window.innerWidth - margin * 2);
+    const desiredWidth = matchTriggerWidth ? Math.max(POPOVER_WIDTH, rect.width) : POPOVER_WIDTH;
+    const width = Math.min(desiredWidth, window.innerWidth - margin * 2);
     const spaceBelow = window.innerHeight - rect.bottom - margin;
     const spaceAbove = rect.top - margin;
     const placeAbove = spaceBelow < POPOVER_ESTIMATED_HEIGHT && spaceAbove > spaceBelow;
 
-    const preferredLeft = rect.right - width;
+    const preferredLeft = matchTriggerWidth ? rect.left : rect.right - width;
     const maxLeft = Math.max(margin, window.innerWidth - width - margin);
     const left = Math.min(Math.max(margin, preferredLeft), maxLeft);
     const top = placeAbove
       ? Math.max(margin, rect.top - 8)
       : Math.min(window.innerHeight - margin, rect.bottom + 8);
 
-    setCoords({ top, left, placeAbove });
-  }, []);
+    setCoords({ top, left, width, placeAbove });
+  }, [matchTriggerWidth]);
 
   const openMenu = useCallback(() => {
     if (disabled) return;
@@ -98,8 +120,8 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
   }, []);
 
   const handleSelect = useCallback(
-    (nextRole: UserRole) => {
-      onChange(nextRole);
+    (nextValue: T) => {
+      onChange(nextValue);
       closeMenu(true);
     },
     [onChange, closeMenu],
@@ -272,6 +294,7 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
     <>
       <button
         ref={triggerRef}
+        id={triggerId}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
@@ -280,10 +303,12 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
         aria-label={ariaLabel}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex-1 sm:flex-initial sm:min-w-[172px] min-h-[44px] rounded-[14px] px-3.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 text-left transition-[background-color,border-color,box-shadow] cursor-pointer focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed ${
+        className={`${
+          triggerClassName ?? 'flex-1 sm:flex-initial sm:min-w-[172px] bg-surface-container hover:bg-surface-container-high border border-transparent'
+        } min-h-[44px] rounded-[14px] px-3.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 text-left transition-[background-color,border-color,box-shadow] cursor-pointer focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed ${
           open
             ? 'bg-surface-container-high border border-secondary/60 ring-2 ring-secondary/25 text-on-surface'
-            : 'bg-surface-container hover:bg-surface-container-high border border-transparent text-on-surface focus:bg-surface-container-high focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25'
+            : 'text-on-surface focus:bg-surface-container-high focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25'
         }`}
       >
         <span className="truncate">{activeOption?.label ?? value}</span>
@@ -307,14 +332,15 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
               <div
                 ref={menuRef}
                 onClick={(event) => event.stopPropagation()}
-                className="w-full max-w-sm rounded-t-[22px] bg-surface-container-lowest border-t border-outline-variant/85 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-10px_36px_rgba(74,56,38,0.18)] modal-sheet-enter space-y-2.5"
+                className="w-full max-w-md rounded-t-[22px] bg-surface-container-lowest border-t border-outline-variant/85 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-10px_36px_rgba(74,56,38,0.18)] modal-sheet-enter space-y-2.5"
               >
+                <div className="mx-auto h-1 w-9 rounded-full bg-outline-variant/80" aria-hidden="true" />
                 <div className="flex items-center justify-between gap-2 pb-1">
-                  <span className="text-sm font-bold text-on-surface">Pilih peran pengguna</span>
+                  <span className="text-sm font-bold text-on-surface">{sheetTitle}</span>
                   <button
                     type="button"
                     onClick={() => closeMenu(true)}
-                    aria-label="Tutup pemilih peran"
+                    aria-label={closeLabel}
                     className="inline-flex h-9 w-9 touch-target items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container"
                   >
                     <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -330,11 +356,12 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
                 position: 'fixed',
                 left: `${coords.left}px`,
                 top: `${coords.top}px`,
+                width: `${coords.width}px`,
                 transform: coords.placeAbove ? 'translateY(-100%)' : undefined,
                 zIndex: 120,
               }}
               onClick={(event) => event.stopPropagation()}
-              className="w-[244px] max-w-[calc(100vw-24px)] rounded-[16px] bg-surface-container-lowest border border-outline-variant/85 p-1.5 shadow-[0_14px_34px_rgba(74,56,38,0.14)] surface-reveal"
+              className="max-w-[calc(100vw-24px)] rounded-[16px] bg-surface-container-lowest border border-outline-variant/85 p-1.5 shadow-[0_14px_34px_rgba(74,56,38,0.14)] surface-reveal"
             >
               {renderOptions()}
             </div>
@@ -343,4 +370,15 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
         )}
     </>
   );
-};
+}
+
+/**
+ * Custom Warm Paper role selector with desktop portal popover and mobile bottom sheet.
+ */
+export const RoleSelect: React.FC<RoleSelectProps> = (props) => (
+  <OptionSelect<UserRole>
+    {...props}
+    sheetTitle="Pilih peran pengguna"
+    closeLabel="Tutup pemilih peran"
+  />
+);
