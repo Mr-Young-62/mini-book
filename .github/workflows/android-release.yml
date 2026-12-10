@@ -19,8 +19,6 @@ jobs:
       gcs: ${{ steps.flags.outputs.gcs }}
       supabase: ${{ steps.flags.outputs.supabase }}
       storage: ${{ steps.flags.outputs.storage }}
-      fcm: ${{ steps.flags.outputs.fcm }}
-      webpush: ${{ steps.flags.outputs.webpush }}
       vercel: ${{ steps.flags.outputs.vercel }}
       signing: ${{ steps.flags.outputs.signing }}
     steps:
@@ -38,8 +36,6 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          SUPABASE_FUNCTIONS_URL: ${{ secrets.SUPABASE_FUNCTIONS_URL }}
-          UPDATE_PUSH_SECRET: ${{ secrets.UPDATE_PUSH_SECRET }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -57,8 +53,6 @@ jobs:
           echo "gcs=$gcs" >> "$GITHUB_OUTPUT"
           echo "supabase=$supabase" >> "$GITHUB_OUTPUT"
           echo "storage=$storage" >> "$GITHUB_OUTPUT"
-          echo "fcm=$([ -n "$FIREBASE_SERVICE_ACCOUNT" ] && [ -n "$FIREBASE_PROJECT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "webpush=$([ -n "$SUPABASE_FUNCTIONS_URL" ] && [ -n "$UPDATE_PUSH_SECRET" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "vercel=$([ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           if [ -z "$UPDATER_SIGNING_PRIVATE_KEY" ]; then
             echo "::warning::UPDATER_SIGNING_PRIVATE_KEY is not set; the in-app updater will reject unsigned latest.json."
@@ -76,16 +70,16 @@ jobs:
       contents: write
     steps:
       - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
 
       - name: Set up Java
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
@@ -156,13 +150,13 @@ jobs:
 
       - name: Authenticate to Google Cloud
         if: needs.preflight.outputs.storage == 'gcs'
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - name: Set up Google Cloud CLI
         if: needs.preflight.outputs.storage == 'gcs'
-        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
           project_id: ${{ secrets.FIREBASE_PROJECT_ID }}
 
@@ -317,7 +311,7 @@ jobs:
           fi
 
       - name: Publish APK release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: MeelieFont ${{ github.ref_name }}
           generate_release_notes: true
@@ -334,87 +328,3 @@ jobs:
     if: needs.preflight.outputs.vercel == 'true'
     uses: ./.github/workflows/vercel-release.yml
     secrets: inherit
-
-  notify-devices:
-    needs: [preflight, build-and-release, deploy-web]
-    if: always() && needs.build-and-release.result == 'success' && (needs.deploy-web.result == 'success' || needs.deploy-web.result == 'skipped') && (needs.preflight.outputs.fcm == 'true' || needs.preflight.outputs.webpush == 'true')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Authenticate to Firebase
-        if: needs.preflight.outputs.fcm == 'true'
-        id: firebase-auth
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/firebase.messaging
-
-      - name: Send update notification to subscribed Android devices
-        if: needs.preflight.outputs.fcm == 'true'
-        env:
-          FIREBASE_ACCESS_TOKEN: ${{ steps.firebase-auth.outputs.auth_token }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          APK_STORAGE_BUCKET: ${{ secrets.APK_STORAGE_BUCKET }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          UPDATE_STORAGE_BUCKET: ${{ secrets.UPDATE_STORAGE_BUCKET }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          STORAGE: ${{ needs.preflight.outputs.storage }}
-        run: |
-          node --input-type=module <<'NODE'
-          const projectId = process.env.FIREBASE_PROJECT_ID;
-          const bucket = process.env.APK_STORAGE_BUCKET;
-          const storage = process.env.STORAGE;
-          if (!projectId || !process.env.FIREBASE_ACCESS_TOKEN) {
-            throw new Error('Firebase project ID or access token is missing.');
-          }
-          const tag = process.env.RELEASE_TAG;
-          let apkUrl;
-          if (storage === 'gcs') {
-            if (!bucket) throw new Error('APK_STORAGE_BUCKET is required when GCS upload is enabled.');
-            apkUrl = `https://storage.googleapis.com/${bucket}/MeelieFont-${tag}.apk`;
-          } else if (storage === 'supabase') {
-            const supaBase = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
-            const supaBucket = process.env.UPDATE_STORAGE_BUCKET || 'app-updates';
-            apkUrl = `${supaBase}/storage/v1/object/public/${supaBucket}/MeelieFont-${tag}.apk`;
-          } else {
-            apkUrl = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${tag}/MeelieFont-${tag}.apk`;
-          }
-          const response = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${process.env.FIREBASE_ACCESS_TOKEN}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              message: {
-                topic: 'meeliefont-updates',
-                notification: {
-                  title: 'MeelieFont',
-                  body: `Versi ${tag} tersedia. Ketuk untuk mengunduh pembaruan.`,
-                },
-                data: {
-                  version: tag,
-                  apkUrl,
-                },
-              },
-            }),
-          });
-          if (!response.ok) {
-            throw new Error(`Firebase rejected the update notification: ${response.status} ${await response.text()}`);
-          }
-          NODE
-
-      - name: Send update notification to web/iOS subscribers
-        if: needs.preflight.outputs.webpush == 'true'
-        env:
-          SUPABASE_FUNCTIONS_URL: ${{ secrets.SUPABASE_FUNCTIONS_URL }}
-          UPDATE_PUSH_SECRET: ${{ secrets.UPDATE_PUSH_SECRET }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          response="$(curl -fsS -X POST "${SUPABASE_FUNCTIONS_URL%/}/send-update-push" \
-            -H "Authorization: Bearer ${UPDATE_PUSH_SECRET}" \
-            -H "Content-Type: application/json" \
-            -d "{\"version\":\"${RELEASE_TAG#v}\",\"url\":\"/\"}")" \
-            || (echo "send-update-push request failed" && exit 1)
-          echo "Web push result: $response"
