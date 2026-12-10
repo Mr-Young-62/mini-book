@@ -2,8 +2,18 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 const LOCK_SUPABASE_CONFIG = true;
 
-const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const envKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+export function normalizeSupabaseProjectUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
+const envUrl = normalizeSupabaseProjectUrl(import.meta.env.VITE_SUPABASE_URL || '');
+const envKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 export const buildTimeSupabaseUrl = envUrl;
 
 function getStoredConfig(): { url: string; key: string } {
@@ -41,13 +51,14 @@ function isServiceRoleKey(key: string): boolean {
 }
 
 function createSupabaseClient(url: string, key: string): SupabaseClient | null {
-  if (!isValidConfig(url, key)) return null;
+  const normalizedUrl = normalizeSupabaseProjectUrl(url);
+  if (!isValidConfig(normalizedUrl, key)) return null;
   if (isServiceRoleKey(key)) {
     console.error('Refusing to initialize Supabase with a service role key in the browser.');
     return null;
   }
   try {
-    return createClient(url, key, {
+    return createClient(normalizedUrl, key, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,

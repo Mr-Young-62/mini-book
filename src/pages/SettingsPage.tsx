@@ -274,7 +274,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       await savePushSubscription(payload, isIosDevice() ? 'ios-pwa' : 'web');
       setPushSubscribed(true);
     } catch (error) {
-      setPushError(error instanceof Error ? error.message : String(error));
+      setPushError(describeNotificationError(error));
     } finally {
       setPushBusy(false);
     }
@@ -287,7 +287,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       await unsubscribeFromPush();
       setPushSubscribed(false);
     } catch (error) {
-      setPushError(error instanceof Error ? error.message : String(error));
+      setPushError(describeNotificationError(error));
     } finally {
       setPushBusy(false);
     }

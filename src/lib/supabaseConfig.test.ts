@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateSupabaseConfigInput } from './supabase';
+import { normalizeSupabaseProjectUrl, validateSupabaseConfigInput } from './supabase';
 
 const VALID_PUBLISHABLE_KEY = 'sb_publishable_demo_1234567890abcdef';
 
@@ -65,5 +65,14 @@ describe('validateSupabaseConfigInput', () => {
       ok: true,
       normalizedUrl: 'https://demo.supabase.co',
     });
+  });
+
+  it('strips accidental subpaths like /functions/v1 from project URLs', () => {
+    expect(
+      normalizeSupabaseProjectUrl('https://demo.supabase.co/functions/v1'),
+    ).toBe('https://demo.supabase.co');
+    expect(
+      normalizeSupabaseProjectUrl('http://localhost:54321/rest/v1'),
+    ).toBe('http://localhost:54321');
   });
 });

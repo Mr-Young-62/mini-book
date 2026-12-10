@@ -52,4 +52,17 @@ describe('pushService', () => {
     expect(isNativePushPlatform()).toBe(true);
     expect(getNotificationPlatform()).toBe('ios');
   });
+
+  it('disables Web Push inside native Capacitor and Tauri webviews', () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    expect(isWebPushSupported()).toBe(false);
+    vi.restoreAllMocks();
+
+    (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    try {
+      expect(isWebPushSupported()).toBe(false);
+    } finally {
+      delete (globalThis as Record<string, unknown>).__TAURI_INTERNALS__;
+    }
+  });
 });

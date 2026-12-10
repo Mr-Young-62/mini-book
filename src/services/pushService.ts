@@ -25,6 +25,9 @@ export interface NotificationStatus {
 export function isWebPushSupported(): boolean {
   return (
     typeof navigator !== 'undefined' &&
+    typeof window !== 'undefined' &&
+    !Capacitor.isNativePlatform() &&
+    !('__TAURI_INTERNALS__' in window) &&
     'serviceWorker' in navigator &&
     'PushManager' in window &&
     'Notification' in window
@@ -65,7 +68,7 @@ export function describeNotificationError(error: unknown): string {
   const lower = message.toLowerCase();
 
   if (lower.includes('registration failed') || lower.includes('push service') || lower.includes('subscribe')) {
-    return 'Browser gagal mendaftar ke layanan push. Pastikan aplikasi dibuka lewat HTTPS atau localhost, file /sw.js dapat diakses, dan kunci VAPID valid.';
+    return 'Browser gagal mendaftar ke layanan push. Pastikan aplikasi dibuka lewat HTTPS atau localhost, bukan mode samaran (Incognito), file /sw.js dapat diakses, layanan push browser aktif (di Brave aktifkan "Use Google services for push messaging"), dan kunci VAPID valid.';
   }
   if (lower.includes('permission') || lower.includes('izin')) {
     return 'Izin notifikasi belum diberikan. Aktifkan notifikasi untuk situs ini di pengaturan browser.';
