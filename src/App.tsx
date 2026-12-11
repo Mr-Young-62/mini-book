@@ -209,7 +209,7 @@ function AppContent() {
       const callbackParams = new URLSearchParams(window.location.search);
       const callbackHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
       const callbackError = callbackParams.get('error_description') || callbackHash.get('error_description');
-      if (callbackError) setAuthError(`Login Google gagal: ${callbackError}`);
+      if (callbackError) setAuthError(`Login gagal: ${callbackError}`);
       setSession(data.session);
       setAuthLoading(false);
     }).catch((error: unknown) => {

@@ -1,6 +1,6 @@
 import { getErrorMessage } from './errorMessage';
 
-export type AuthAction = 'login' | 'register' | 'google' | 'reset';
+export type AuthAction = 'login' | 'register' | 'reset';
 export type AuthErrorField =
   | 'form'
   | 'fullName'
@@ -148,17 +148,6 @@ export function resolveAuthError(error: unknown, action: AuthAction): AuthErrorF
   }
 
   if (
-    code === 'provider_disabled' ||
-    lower.includes('provider is not enabled') ||
-    lower.includes('unsupported provider')
-  ) {
-    return {
-      field: 'form',
-      message: 'Masuk dengan Google belum diaktifkan pada server perpustakaan ini.',
-    };
-  }
-
-  if (
     lower.includes('failed to fetch') ||
     lower.includes('networkerror') ||
     lower.includes('load failed') ||
@@ -170,7 +159,6 @@ export function resolveAuthError(error: unknown, action: AuthAction): AuthErrorF
     };
   }
 
-  if (action === 'google') return { field: 'form', message: `Masuk dengan Google gagal: ${raw}` };
   if (action === 'register') return { field: 'form', message: `Pendaftaran gagal: ${raw}` };
   if (action === 'reset') {
     return { field: 'form', message: `Gagal mengirim tautan reset password: ${raw}` };

@@ -36,9 +36,6 @@ describe('formatAuthErrorMessage', () => {
     expect(
       formatAuthErrorMessage(new Error('Signups not allowed for this instance'), 'register'),
     ).toContain('dinonaktifkan oleh administrator');
-    expect(
-      formatAuthErrorMessage(new Error('Unsupported provider: provider is not enabled'), 'google'),
-    ).toContain('Masuk dengan Google belum diaktifkan');
     expect(formatAuthErrorMessage(new TypeError('Failed to fetch'), 'login')).toContain(
       'Tidak dapat terhubung ke server',
     );
@@ -47,9 +44,6 @@ describe('formatAuthErrorMessage', () => {
   it('formats unknown errors with an action-specific Indonesian prefix', () => {
     expect(formatAuthErrorMessage(new Error('Unexpected gateway issue'), 'login')).toBe(
       'Masuk gagal: Unexpected gateway issue',
-    );
-    expect(formatAuthErrorMessage(new Error('OAuth timeout'), 'google')).toBe(
-      'Masuk dengan Google gagal: OAuth timeout',
     );
     expect(formatAuthErrorMessage(new Error('Token expired'), 'register')).toBe(
       'Pendaftaran gagal: Token expired',
