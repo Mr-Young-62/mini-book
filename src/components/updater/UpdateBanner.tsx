@@ -10,7 +10,7 @@ interface UpdateBannerProps {
 }
 
 export const UpdateBanner: React.FC<UpdateBannerProps> = ({ manifest, forced, onOpen, onDismiss }) => (
-  <div className="fixed inset-x-4 top-4 z-[90] mx-auto flex max-w-lg items-center justify-between gap-4 rounded-[18px] bg-white p-4 shadow-xl">
+  <div className="fixed inset-x-4 top-[calc(1rem+env(safe-area-inset-top,0px))] z-[90] mx-auto flex max-w-lg items-center justify-between gap-4 rounded-[18px] border border-outline-variant/75 bg-surface-container-lowest p-4 shadow-[0_12px_32px_rgba(74,56,38,0.14)] surface-reveal">
     <div className="min-w-0">
       <p className="text-sm font-bold text-on-surface">Pembaruan v{manifest.version} tersedia</p>
       <p className="truncate text-xs text-on-surface-subtle">{manifest.changelog[0] || 'Perbaikan dan penyempurnaan aplikasi.'}</p>

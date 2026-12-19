@@ -26,6 +26,7 @@ interface ReportsPageProps {
 }
 
 const REPORT_CATEGORY_PREVIEW_LIMIT = 8;
+const REPORT_ATTENTION_PREVIEW_LIMIT = 5;
 
 interface AttentionBook {
   book: Book;
@@ -46,6 +47,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loansError, setLoansError] = useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const [showAllAttention, setShowAllAttention] = useState(false);
 
   useEffect(() => {
     void loadReportsData();
@@ -631,7 +633,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </div>
           ) : (
             <div className="divide-y divide-outline-variant">
-              {attentionBooks.slice(0, 5).map(({ book, isOutOfStock, missingTags, totalCopies: bookCopies }, index) => {
+              {((showAllAttention
+                ? attentionBooks
+                : attentionBooks.slice(0, REPORT_ATTENTION_PREVIEW_LIMIT))).map(({ book, isOutOfStock, missingTags, totalCopies: bookCopies }, index) => {
                 const body = (
                   <>
                     <div className="flex items-start justify-between gap-2">
@@ -700,9 +704,20 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   </div>
                 );
               })}
-              {attentionBooks.length > 5 && (
-                <div className="px-4 py-2.5 sm:px-5 text-xs font-medium text-on-surface-subtle tabular-nums">
-                  +{attentionBooks.length - 5} buku lainnya di Rak Buku.
+              {attentionBooks.length > REPORT_ATTENTION_PREVIEW_LIMIT && (
+                <div className="px-4 py-3 sm:px-5 flex items-center justify-between gap-2 bg-surface-container-lowest">
+                  <span className="text-xs text-on-surface-subtle tabular-nums">
+                    Menampilkan {showAllAttention ? attentionBooks.length : REPORT_ATTENTION_PREVIEW_LIMIT} dari {attentionBooks.length} buku
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllAttention((prev) => !prev)}
+                    className="no-print min-h-[38px] touch-target-y rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
+                  >
+                    {showAllAttention
+                      ? 'Ringkas daftar'
+                      : `Lihat semua (${attentionBooks.length})`}
+                  </button>
                 </div>
               )}
             </div>

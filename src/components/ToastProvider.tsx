@@ -87,7 +87,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       setToasts((prev) => {
         const next = [...prev, { ...input, id }];
-        if (next.length > 3) {
+        if (next.length > 2) {
           const evicted = next[0];
           const oldTimer = timersRef.current.get(evicted.id);
           if (oldTimer !== undefined) {
@@ -99,7 +99,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             window.clearTimeout(oldExitTimer);
             exitTimersRef.current.delete(evicted.id);
           }
-          return next.slice(-3);
+          return next.slice(-2);
         }
         return next;
       });
@@ -143,7 +143,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <div
                 key={toast.id}
                 role={isAlert ? 'alert' : 'status'}
-                className={`${toast.exiting ? 'toast-exit' : 'toast-enter'} pointer-events-auto relative overflow-hidden rounded-[18px] bg-white shadow-[0_12px_32px_rgba(74,56,38,0.14)] p-3.5 flex items-start gap-3`}
+                className={`${toast.exiting ? 'toast-exit' : 'toast-enter'} pointer-events-auto relative overflow-hidden rounded-[18px] border border-outline-variant/65 bg-surface-container-lowest shadow-[0_12px_32px_rgba(74,56,38,0.14)] p-3.5 flex items-start gap-3`}
               >
                 <span
                   aria-hidden="true"

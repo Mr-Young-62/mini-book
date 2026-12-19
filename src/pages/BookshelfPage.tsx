@@ -1,35 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowUpDown,
-  CalendarClock,
   Check,
   Search,
   Grid,
   List,
   Library,
   Plus,
-  Trash2,
   RotateCcw,
   Archive,
   ChevronDown,
-  Pencil,
   X,
 } from 'lucide-react';
 import { LibraryService } from '../services/libraryService';
 import { LoanService } from '../services/loanService';
 import { Book, LoanRecord, ScannedBookMetadata } from '../types/library';
-import { formatIsbn, isValidIsbn, normalizeToIsbn13 } from '../services/isbnValidator';
+import { formatIsbn } from '../services/isbnValidator';
+import { formatAuthorList } from '../lib/books';
 import { formatAddedAt } from '../lib/datetime';
 import { BookStockInfo, getActiveLoanCountByBook, getActiveLoansForBook, getBookStockInfo, normalizeStockCount } from '../lib/stock';
-import { ActiveBookLoansStrip } from '../components/ActiveBookLoansStrip';
 import { BookCard } from '../components/BookCard';
+import { StockBadge } from '../components/StockBadge';
 import { BookCardSkeleton, Skeleton } from '../components/Skeleton';
 import { WoodenBookshelf } from '../components/WoodenBookshelf';
 import { CategorySelect } from '../components/CategorySelect';
+import { BookDetailModal } from '../components/bookshelf/BookDetailModal';
 import { getCategorySwatch } from '../lib/categoryColor';
 import { buildCategoryOptions } from '../lib/categoryOptions';
-import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useSearchShortcut } from '../hooks/useSearchShortcut';
 import { useToast } from '../components/ToastProvider';
 import {
@@ -39,301 +36,15 @@ import {
 
 type BookSortMode = 'newest' | 'title_asc' | 'available_desc';
 
+const PAGE_BATCH_SIZE = 36;
+
 const BOOK_SORT_OPTIONS: ReadonlyArray<{ value: BookSortMode; label: string }> = [
   { value: 'newest', label: 'Terbaru' },
   { value: 'title_asc', label: 'Judul A–Z' },
   { value: 'available_desc', label: 'Stok siap' },
 ];
 
-const formatAuthorList = (authors?: { name: string }[]): string => {
-  const clean = (authors ?? [])
-    .map((a) => a.name.trim())
-    .filter((name) => {
-      const lower = name.toLowerCase();
-      return Boolean(name) && lower !== 'unknown author' && lower !== 'unknown';
-    });
-  return clean.length > 0 ? clean.join(', ') : 'Penulis belum dicatat';
-};
-
-const renderStockBadge = (stock: BookStockInfo) => {
-  if (stock.isOutOfStock) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-on-surface-variant tabular-nums whitespace-nowrap">
-        Habis · 0/{stock.total}
-      </span>
-    );
-  }
-  if (stock.borrowed > 0) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-secondary-container px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-on-secondary-container tabular-nums whitespace-nowrap">
-        Sisa {stock.available}/{stock.total}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center rounded-full bg-primary-container px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-on-primary-container tabular-nums whitespace-nowrap">
-      Tersedia {stock.available}/{stock.total}
-    </span>
-  );
-};
-
-interface EditBookFormProps {
-  book: Book;
-  onSave: (metadata: ScannedBookMetadata) => void;
-}
-
-const EditBookForm: React.FC<EditBookFormProps> = ({ book, onSave }) => {
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<{
-    title?: string;
-    stockCount?: string;
-    isbn13?: string;
-  }>({});
-  const [form, setForm] = useState({
-    title: book.title,
-    subtitle: book.subtitle ?? '',
-    authors: book.authors.map((author) => author.name).join(', '),
-    publisher: book.publisher?.name ?? '',
-    publicationYear: book.publication_year?.toString() ?? '',
-    language: book.language ?? 'en',
-    pageCount: book.page_count?.toString() ?? '',
-    stockCount: normalizeStockCount(book.stock_count).toString(),
-    isbn10: book.isbn_10 ?? '',
-    isbn13: book.isbn_13,
-    categories: book.categories.map((category) => category.name).join(', '),
-    description: book.description ?? '',
-    coverUrl: book.cover_url ?? '',
-  });
-
-  const setField = (key: keyof typeof form, value: string) => {
-    if (key === 'title' || key === 'stockCount' || key === 'isbn13') {
-      setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
-    }
-    setForm((previous) => ({ ...previous, [key]: value }));
-  };
-
-  const parsePositiveInt = (value: string): number | undefined => {
-    const parsed = Number(value);
-    return value.trim() && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-  };
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const nextErrors: { title?: string; stockCount?: string; isbn13?: string } = {};
-    if (!form.title.trim()) {
-      nextErrors.title = 'Judul buku wajib diisi.';
-    }
-    const parsedStock = parsePositiveInt(form.stockCount);
-    if (!parsedStock) {
-      nextErrors.stockCount = 'Jumlah eksemplar minimal 1.';
-    }
-    const isbn13 = normalizeToIsbn13(form.isbn13.trim());
-    if (!isValidIsbn(isbn13)) {
-      nextErrors.isbn13 = 'ISBN-13 tidak valid. Periksa kembali digit ISBN.';
-    }
-
-    if (nextErrors.title || nextErrors.stockCount || nextErrors.isbn13) {
-      setFieldErrors(nextErrors);
-      if (nextErrors.isbn13) {
-        setShowAdvanced(true);
-      }
-      return;
-    }
-
-    setFieldErrors({});
-    onSave({
-      title: form.title.trim(),
-      subtitle: form.subtitle.trim() || undefined,
-      authors: form.authors.split(',').map((name) => name.trim()).filter(Boolean),
-      publisher: form.publisher.trim() || undefined,
-      publicationYear: parsePositiveInt(form.publicationYear),
-      language: form.language.trim() || 'en',
-      pageCount: parsePositiveInt(form.pageCount),
-      stockCount: parsedStock!,
-      isbn10: form.isbn10.trim() || undefined,
-      isbn13,
-      description: form.description.trim() || undefined,
-      coverUrl: form.coverUrl.trim() || undefined,
-      categories: form.categories.split(',').map((name) => name.trim()).filter(Boolean),
-      source: 'manual',
-    });
-  };
-
-  const inputClass =
-    'w-full min-h-[46px] px-3.5 py-2.5 text-sm rounded-[14px] bg-surface-container border border-transparent text-on-surface focus:bg-surface-container-high focus:outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/25';
-  const labelClass = 'block text-xs font-medium text-on-surface-variant mb-1';
-
-  return (
-    <form id="edit-book-form" onSubmit={submit} className="space-y-3" noValidate>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="sm:col-span-2">
-          <span className={labelClass}>
-            Judul <span className="text-error" aria-hidden="true">*</span>
-          </span>
-          <input
-            className={`${inputClass} ${fieldErrors.title ? 'border-error/60 focus:border-error focus:ring-error/20' : ''}`}
-            value={form.title}
-            onChange={(e) => setField('title', e.target.value)}
-            aria-invalid={Boolean(fieldErrors.title)}
-            aria-describedby={fieldErrors.title ? 'edit-book-title-error' : undefined}
-            required
-          />
-          {fieldErrors.title && (
-            <p id="edit-book-title-error" role="alert" className="mt-1 text-xs font-medium text-error">
-              {fieldErrors.title}
-            </p>
-          )}
-        </label>
-
-        <label>
-          <span className={labelClass}>Penulis (pisahkan dengan koma)</span>
-          <input
-            className={inputClass}
-            value={form.authors}
-            onChange={(e) => setField('authors', e.target.value)}
-          />
-        </label>
-
-        <label>
-          <span className={labelClass}>Kategori (pisahkan dengan koma)</span>
-          <input
-            className={inputClass}
-            value={form.categories}
-            onChange={(e) => setField('categories', e.target.value)}
-          />
-        </label>
-
-        <label>
-          <span className={labelClass}>
-            Jumlah Eksemplar <span className="text-error" aria-hidden="true">*</span>
-          </span>
-          <input
-            type="number"
-            min={1}
-            className={`${inputClass} tabular-nums ${fieldErrors.stockCount ? 'border-error/60 focus:border-error focus:ring-error/20' : ''}`}
-            value={form.stockCount}
-            onChange={(e) => setField('stockCount', e.target.value)}
-            aria-invalid={Boolean(fieldErrors.stockCount)}
-            aria-describedby={fieldErrors.stockCount ? 'edit-book-stock-error' : undefined}
-            required
-          />
-          {fieldErrors.stockCount && (
-            <p id="edit-book-stock-error" role="alert" className="mt-1 text-xs font-medium text-error">
-              {fieldErrors.stockCount}
-            </p>
-          )}
-        </label>
-
-        <label>
-          <span className={labelClass}>Penerbit</span>
-          <input
-            className={inputClass}
-            value={form.publisher}
-            onChange={(e) => setField('publisher', e.target.value)}
-          />
-        </label>
-      </div>
-
-      <div className="pt-1">
-        <button
-          type="button"
-          aria-expanded={showAdvanced}
-          onClick={() => setShowAdvanced((prev) => !prev)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
-        >
-          <ChevronDown
-            className={`h-4 w-4 text-on-surface-variant transition-transform duration-200 ${
-              showAdvanced ? 'rotate-180' : ''
-            }`}
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
-          <span>Detail lanjutan (ISBN, sampul, sinopsis)</span>
-        </button>
-
-        {showAdvanced && (
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-[16px] bg-surface-container-low p-3 sm:p-4">
-            <label className="sm:col-span-2">
-              <span className={labelClass}>Subjudul</span>
-              <input
-                className={inputClass}
-                value={form.subtitle}
-                onChange={(e) => setField('subtitle', e.target.value)}
-              />
-            </label>
-            <label>
-              <span className={labelClass}><span className="acronym">ISBN-10</span></span>
-              <input
-                className={`${inputClass} font-mono`}
-                value={form.isbn10}
-                onChange={(e) => setField('isbn10', e.target.value)}
-              />
-            </label>
-            <label>
-              <span className={labelClass}>
-                <span className="acronym">ISBN-13</span>{' '}
-                <span className="text-error" aria-hidden="true">*</span>
-              </span>
-              <input
-                className={`${inputClass} font-mono ${fieldErrors.isbn13 ? 'border-error/60 focus:border-error focus:ring-error/20' : ''}`}
-                value={form.isbn13}
-                onChange={(e) => setField('isbn13', e.target.value)}
-                aria-invalid={Boolean(fieldErrors.isbn13)}
-                aria-describedby={fieldErrors.isbn13 ? 'edit-book-isbn13-error' : undefined}
-                required
-              />
-              {fieldErrors.isbn13 && (
-                <p id="edit-book-isbn13-error" role="alert" className="mt-1 text-xs font-medium text-error">
-                  {fieldErrors.isbn13}
-                </p>
-              )}
-            </label>
-            <label>
-              <span className={labelClass}>Tahun Terbit</span>
-              <input
-                className={`${inputClass} tabular-nums`}
-                value={form.publicationYear}
-                onChange={(e) => setField('publicationYear', e.target.value)}
-              />
-            </label>
-            <label>
-              <span className={labelClass}>Jumlah Halaman</span>
-              <input
-                className={`${inputClass} tabular-nums`}
-                value={form.pageCount}
-                onChange={(e) => setField('pageCount', e.target.value)}
-              />
-            </label>
-            <label>
-              <span className={labelClass}>Bahasa</span>
-              <input
-                className={inputClass}
-                value={form.language}
-                onChange={(e) => setField('language', e.target.value)}
-              />
-            </label>
-            <label className="sm:col-span-2">
-              <span className={labelClass}>URL Sampul</span>
-              <input
-                className={inputClass}
-                value={form.coverUrl}
-                onChange={(e) => setField('coverUrl', e.target.value)}
-              />
-            </label>
-            <label className="sm:col-span-2">
-              <span className={labelClass}>Deskripsi</span>
-              <textarea
-                className={`${inputClass} min-h-24 resize-y`}
-                value={form.description}
-                onChange={(e) => setField('description', e.target.value)}
-              />
-            </label>
-          </div>
-        )}
-      </div>
-    </form>
-  );
-};
+const renderStockBadge = (stock: BookStockInfo) => <StockBadge stock={stock} />;
 
 interface BookshelfPageProps {
   onNavigateToScanner: () => void;
@@ -400,7 +111,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
     bookId: string;
     openEdit?: boolean;
   } | null>(null);
-  const detailDialogRef = useRef<HTMLDivElement>(null);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH_SIZE);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useSearchShortcut(searchInputRef, !activeBook);
@@ -433,18 +144,6 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
     }
     setPendingBookAction(null);
   }, [pendingBookAction, books, loading]);
-
-  useDialogA11y({
-    open: Boolean(activeBook),
-    onClose: () => {
-      setActiveBook(null);
-      setEditingBook(false);
-      setConfirmingArchive(false);
-      setActionError(null);
-    },
-    canClose: !savingEdit,
-    dialogRef: detailDialogRef,
-  });
 
   const loadBooks = async () => {
     setLoading(true);
@@ -546,17 +245,28 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
     );
   }, [books, searchQuery, selectedCategory, sortMode, activeLoanCountMap]);
 
+  useEffect(() => {
+    setVisibleLimit(PAGE_BATCH_SIZE);
+  }, [searchQuery, selectedCategory, sortMode]);
+
+  const visibleBooks = useMemo(
+    () => filteredBooks.slice(0, visibleLimit),
+    [filteredBooks, visibleLimit],
+  );
+
+  const hasMoreBooks = filteredBooks.length > visibleBooks.length;
+
   const shelfRows = useMemo(
     () =>
       Array.from(
-        { length: Math.ceil(filteredBooks.length / booksPerShelf) },
+        { length: Math.ceil(visibleBooks.length / booksPerShelf) },
         (_, shelfIdx) =>
-          filteredBooks.slice(
+          visibleBooks.slice(
             shelfIdx * booksPerShelf,
             (shelfIdx + 1) * booksPerShelf,
           ),
       ),
-    [filteredBooks, booksPerShelf],
+    [visibleBooks, booksPerShelf],
   );
 
   useEffect(() => {
@@ -755,6 +465,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
             </span>
             <button
               type="button"
+              aria-pressed={viewMode === 'shelf'}
               onClick={() => handleSelectViewMode('shelf')}
               className={`relative z-10 min-h-[40px] px-4 py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors touch-target-y ${
                 viewMode === 'shelf'
@@ -768,6 +479,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === 'grid'}
               onClick={() => handleSelectViewMode('grid')}
               className={`relative z-10 min-h-[40px] px-4 py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors touch-target-y ${
                 viewMode === 'grid'
@@ -781,6 +493,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === 'table'}
               onClick={() => handleSelectViewMode('table')}
               className={`relative z-10 min-h-[40px] px-4 py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors touch-target-y ${
                 viewMode === 'table'
@@ -1162,7 +875,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-          {filteredBooks.map((book) => {
+          {visibleBooks.map((book) => {
             const stock = getBookStockInfo(book, activeLoanCountMap.get(book.id) ?? 0);
             return (
               <button
@@ -1205,7 +918,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
       ) : (
         <>
           <div className="rounded-[18px] overflow-hidden shadow-[0_1px_3px_rgba(74,56,38,0.04)] grid grid-cols-1 sm:grid-cols-2 gap-px bg-outline-variant lg:hidden">
-            {filteredBooks.map((book, index) => {
+            {visibleBooks.map((book, index) => {
               const stock = getBookStockInfo(book, activeLoanCountMap.get(book.id) ?? 0);
               const categoryName = book.categories[0]?.name || 'Umum';
               const categorySwatch = getCategorySwatch(categoryName);
@@ -1270,7 +983,7 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant">
-                  {filteredBooks.map((book, index) => {
+                  {visibleBooks.map((book, index) => {
                     const stock = getBookStockInfo(book, activeLoanCountMap.get(book.id) ?? 0);
                     const categoryName = book.categories[0]?.name || 'Umum';
                     const categorySwatch = getCategorySwatch(categoryName);
@@ -1339,252 +1052,47 @@ export const BookshelfPage: React.FC<BookshelfPageProps> = ({
         </>
       )}
 
-      {activeBook && (() => {
-        const activeBookStock = getBookStockInfo(activeBook, activeLoanCountMap.get(activeBook.id) ?? 0);
-        const activeBookLoans = getActiveLoansForBook(loans, activeBook.id);
-        const modal = (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeBook.title}
-          onClick={closeBookDetail}
-          className="fixed inset-0 z-[80] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-enter"
-        >
-          <div
-            ref={detailDialogRef}
-            tabIndex={-1}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-surface-container-lowest rounded-t-[22px] sm:rounded-[18px] shadow-xl max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden modal-sheet-enter focus:outline-none"
-          >
-            <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-b border-outline-variant bg-surface-container-lowest shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-on-primary-container">
-                  Detail buku
-                </span>
-                <span className="text-on-surface-variant">·</span>
-                <span className="text-xs text-on-surface-variant font-mono tabular-nums">
-                  <span className="acronym">ISBN</span> {activeBook.isbn_13}
-                </span>
-              </div>
-              <button
-                type="button"
-                aria-label="Tutup detail buku"
-                onClick={closeBookDetail}
-                className="inline-flex h-10 w-10 touch-target items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest"
-              >
-                <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 sm:p-5 space-y-4 flex-1 overflow-y-auto">
-              {actionError && (
-                <div role="alert" className="rounded-[12px] bg-error-container px-3.5 py-2.5 text-xs font-medium text-error">
-                  {actionError}
-                </div>
-              )}
-
-              {editingBook ? (
-                <EditBookForm
-                  key={activeBook.id}
-                  book={activeBook}
-                  onSave={(metadata) => void handleSaveEdit(metadata)}
-                />
-              ) : (
-                <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 modal-follow-through">
-                  <div className="w-28 sm:w-36 shrink-0">
-                    <BookCard
-                      coverUrl={activeBook.cover_url}
-                      title={activeBook.title}
-                      author={activeBook.authors?.[0]?.name}
-                      seed={activeBook.id}
-                      unavailable={activeBookStock.isOutOfStock}
-                      size="lg"
-                    />
-                  </div>
-
-                  <div className="flex-1 space-y-2.5">
-                    <h2 className="book-title-lg text-on-surface text-balance">
-                      {activeBook.title}
-                    </h2>
-                    {activeBook.subtitle && (
-                      <p className="text-[13px] font-normal text-on-surface-subtle">
-                        {activeBook.subtitle}
-                      </p>
-                    )}
-                    <p className="text-xs text-on-surface-body">
-                      Oleh <span className="font-medium text-on-surface">{formatAuthorList(activeBook.authors)}</span>
-                    </p>
-
-                    <div className="border-y border-outline-variant py-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-on-surface-variant">
-                      <div>
-                        Penerbit:{' '}
-                        <span className="font-medium text-on-surface">
-                          {activeBook.publisher?.name || 'Belum dicatat'}
-                        </span>
-                      </div>
-                      <div>
-                        Tahun:{' '}
-                        <span className="font-medium text-on-surface tabular-nums">
-                          {activeBook.publication_year || 'Belum dicatat'}
-                        </span>
-                      </div>
-                      <div>
-                        Halaman:{' '}
-                        <span className="font-medium text-on-surface tabular-nums">
-                          {activeBook.page_count || 'Belum dicatat'}
-                        </span>
-                      </div>
-                      <div>
-                        Bahasa:{' '}
-                        <span className="font-medium text-on-surface uppercase">
-                          {activeBook.language || 'ID'}
-                        </span>
-                      </div>
-                      <div>
-                        Ditambahkan:{' '}
-                        <span className="font-medium text-on-surface tabular-nums">
-                          {formatAddedAt(activeBook.created_at)}
-                        </span>
-                      </div>
-                      <div>
-                        Persediaan:{' '}
-                        <span className="font-medium text-on-surface tabular-nums">
-                          {activeBookStock.available}/{activeBookStock.total} eksemplar
-                          {activeBookStock.borrowed > 0 ? ` (${activeBookStock.borrowed} dipinjam)` : ''}
-                        </span>
-                      </div>
-                    </div>
-
-                    <ActiveBookLoansStrip
-                      loans={activeBookLoans}
-                      onOpenLoans={
-                        onNavigateToLoans
-                          ? () => {
-                              closeBookDetail();
-                              onNavigateToLoans();
-                            }
-                          : undefined
-                      }
-                    />
-
-                    {activeBook.description && (
-                      <p className="pt-1 text-xs text-on-surface-body line-clamp-4 leading-relaxed">
-                        {activeBook.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-3.5 border-t border-outline-variant bg-surface-container-lowest flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-              {editingBook ? (
-                <>
-                  <span className="text-[11px] text-on-surface-subtle">
-                    Perubahan akan disimpan ke katalog.
-                  </span>
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingBook(false);
-                        setActionError(null);
-                      }}
-                      disabled={savingEdit}
-                      className="min-h-[46px] px-5 bg-surface-container text-xs font-semibold rounded-full text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      form="edit-book-form"
-                      disabled={savingEdit}
-                      className="btn-primary-tactile min-h-[46px] px-6 text-xs font-semibold rounded-full disabled:opacity-[0.38]"
-                    >
-                      {savingEdit ? 'Menyimpan...' : 'Simpan'}
-                    </button>
-                  </div>
-                </>
-              ) : confirmingArchive ? (
-                <>
-                  <span className="text-xs font-semibold text-error">
-                    Arsipkan buku ini dari katalog aktif?
-                  </span>
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingArchive(false)}
-                      className="min-h-[46px] px-5 rounded-full bg-surface-container text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteBook(activeBook.id)}
-                      className="min-h-[46px] px-5 rounded-full bg-error text-on-primary text-xs font-semibold hover:bg-error-hover"
-                    >
-                      Ya, arsipkan
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingArchive(true)}
-                      className="inline-flex min-h-[44px] touch-target-y items-center gap-1.5 rounded-full px-3 text-xs text-error hover:bg-error-container/50 hover:text-error-hover font-semibold"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Arsipkan</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingBook(true)}
-                      className="inline-flex min-h-[44px] touch-target-y items-center gap-1.5 rounded-full px-3 text-xs text-on-surface hover:bg-surface-container hover:text-on-primary-container font-semibold"
-                    >
-                      <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Ubah data</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    {onLendBook && (
-                      <button
-                        type="button"
-                        disabled={activeBookStock.isOutOfStock}
-                        onClick={() => {
-                          const target = activeBook;
-                          closeBookDetail();
-                          onLendBook(target);
-                        }}
-                        className={`inline-flex items-center gap-1.5 min-h-[48px] px-5 rounded-full text-xs font-semibold ${
-                          activeBookStock.isOutOfStock
-                            ? 'bg-surface-container-high text-on-surface-variant opacity-[0.38] cursor-not-allowed'
-                            : 'btn-primary-tactile'
-                        }`}
-                      >
-                        <CalendarClock className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                        <span>{activeBookStock.isOutOfStock ? 'Stok habis' : 'Pinjamkan'}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={closeBookDetail}
-                      className="min-h-[48px] px-5 bg-surface-container text-xs font-semibold rounded-full text-on-surface hover:bg-surface-container-highest"
-                    >
-                      Tutup
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+      {!loading && !loadError && hasMoreBooks && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-surface-container-low border border-outline-variant/80 px-4 py-3 sm:px-5">
+          <span className="text-xs text-on-surface-variant tabular-nums">
+            Menampilkan {visibleBooks.length} dari {filteredBooks.length} judul buku
+          </span>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((prev) => prev + PAGE_BATCH_SIZE)}
+              className="min-h-[42px] touch-target-y rounded-full bg-primary-container px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container-hover"
+            >
+              Muat {Math.min(PAGE_BATCH_SIZE, filteredBooks.length - visibleBooks.length)} lagi
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisibleLimit(filteredBooks.length)}
+              className="min-h-[42px] touch-target-y rounded-full bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-high"
+            >
+              Semua ({filteredBooks.length})
+            </button>
           </div>
         </div>
-        );
-        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
-      })()}
+      )}
+
+      <BookDetailModal
+        book={activeBook}
+        activeLoanCount={activeBook ? (activeLoanCountMap.get(activeBook.id) ?? 0) : 0}
+        activeLoans={activeBook ? getActiveLoansForBook(loans, activeBook.id) : []}
+        editingBook={editingBook}
+        savingEdit={savingEdit}
+        confirmingArchive={confirmingArchive}
+        actionError={actionError}
+        onClose={closeBookDetail}
+        onSetEditing={setEditingBook}
+        onSetConfirmingArchive={setConfirmingArchive}
+        onClearError={() => setActionError(null)}
+        onSaveEdit={(metadata) => void handleSaveEdit(metadata)}
+        onArchiveBook={(bookId) => void handleDeleteBook(bookId)}
+        onLendBook={onLendBook}
+        onNavigateToLoans={onNavigateToLoans}
+      />
     </div>
   );
 };

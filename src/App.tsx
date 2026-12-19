@@ -222,7 +222,9 @@ function AppContent() {
       active = false;
       subscription.unsubscribe();
     };
-  }, [appRefreshKey]);
+  }, [appRefreshKey, notify]);
+
+  const sessionUserId = session?.user.id ?? null;
 
   const handleLoansChanged = useCallback((rows: LoanRecord[]) => {
     const today = toLocalDateString();
@@ -270,7 +272,7 @@ function AppContent() {
   }, [session, cloudRole, notify]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !session) {
+    if (!isSupabaseConfigured || !sessionUserId) {
       setCloudRole(null);
       setRoleLoading(false);
       return;
@@ -311,10 +313,10 @@ function AppContent() {
     };
     // Key on user id, not session object: TOKEN_REFRESHED for the same user
     // shouldn't re-run current_user_role + reload settings + reset roleLoading.
-  }, [session?.user.id, appRefreshKey]);
+  }, [sessionUserId, appRefreshKey]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !session || !cloudRole) return;
+    if (!isSupabaseConfigured || !sessionUserId || !cloudRole) return;
 
     const runScheduledBackup = () => {
       void runScheduledCloudBackupIfDue().catch((error: unknown) => {
@@ -325,7 +327,7 @@ function AppContent() {
     runScheduledBackup();
     const intervalId = window.setInterval(runScheduledBackup, 15 * 60 * 1000);
     return () => window.clearInterval(intervalId);
-  }, [session?.user.id, cloudRole, appRefreshKey]);
+  }, [sessionUserId, cloudRole, appRefreshKey]);
 
   useEffect(() => {
     if (isSupabaseConfigured && cloudRole && !allowedTabs[cloudRole].includes(currentTab)) {

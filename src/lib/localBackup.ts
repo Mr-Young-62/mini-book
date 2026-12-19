@@ -363,13 +363,37 @@ export function applyLocalBackupToDevice(data: LocalBackupData): void {
   if (typeof localStorage === 'undefined') {
     throw new Error('Penyimpanan lokal tidak tersedia di perangkat ini.');
   }
-  localStorage.setItem(LOCAL_DATA_KEYS.books, JSON.stringify(data.books));
-  localStorage.setItem(LOCAL_DATA_KEYS.loans, JSON.stringify(data.loans));
-  localStorage.setItem(
-    LOCAL_DATA_KEYS.settings,
-    JSON.stringify({ library_info: data.library_info }),
-  );
-  localStorage.removeItem(LOCAL_DATA_KEYS.stockOverrides);
+
+  const snapshot = {
+    books: localStorage.getItem(LOCAL_DATA_KEYS.books),
+    loans: localStorage.getItem(LOCAL_DATA_KEYS.loans),
+    settings: localStorage.getItem(LOCAL_DATA_KEYS.settings),
+    stockOverrides: localStorage.getItem(LOCAL_DATA_KEYS.stockOverrides),
+  };
+
+  try {
+    localStorage.setItem(LOCAL_DATA_KEYS.books, JSON.stringify(data.books));
+    localStorage.setItem(LOCAL_DATA_KEYS.loans, JSON.stringify(data.loans));
+    localStorage.setItem(
+      LOCAL_DATA_KEYS.settings,
+      JSON.stringify({ library_info: data.library_info }),
+    );
+    localStorage.removeItem(LOCAL_DATA_KEYS.stockOverrides);
+  } catch (error) {
+    const restoreKey = (key: string, prev: string | null) => {
+      if (prev === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, prev);
+    };
+    try {
+      restoreKey(LOCAL_DATA_KEYS.books, snapshot.books);
+      restoreKey(LOCAL_DATA_KEYS.loans, snapshot.loans);
+      restoreKey(LOCAL_DATA_KEYS.settings, snapshot.settings);
+      restoreKey(LOCAL_DATA_KEYS.stockOverrides, snapshot.stockOverrides);
+    } catch {
+      /* best-effort rollback */
+    }
+    throw error;
+  }
 }
 
 /**

@@ -335,7 +335,7 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
 
   const d = max - min;
   const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = 0;
+  let h: number;
   if (max === rn) {
     h = (gn - bn) / d + (gn < bn ? 6 : 0);
   } else if (max === gn) {
@@ -389,18 +389,18 @@ export function derivePaletteFromRgb(
   edgeRgb?: readonly [number, number, number],
 ): BookPalette {
   const [h, s, l] = rgbToHsl(r, g, b);
-  let cr = 0;
-  let cg = 0;
-  let cb = 0;
-  let sr = 0;
-  let sg = 0;
-  let sb = 0;
-  let sbr = 0;
-  let sbg = 0;
-  let sbb = 0;
-  let wr = 0;
-  let wg = 0;
-  let wb = 0;
+  let cr: number;
+  let cg: number;
+  let cb: number;
+  let sr: number;
+  let sg: number;
+  let sb: number;
+  let sbr: number;
+  let sbg: number;
+  let sbb: number;
+  let wr: number;
+  let wg: number;
+  let wb: number;
 
   if (s >= 0.1) {
     // 1. Base front cover

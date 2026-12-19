@@ -3,7 +3,7 @@
 
 MeelieFont is a lightweight library management system for schools, community libraries, research labs, and personal collections. It scans ISBN barcodes with a device camera or webcam, fetches book metadata from public APIs, and manages a bibliographic catalog and active loans.
 
-> Quick links: [PROGRESS.md](./docs/reports/PROGRESS.md) · [DESIGN.md](./DESIGN.md) · [docs/README.md](./docs/README.md) · [scripts/README.md](./scripts/README.md)
+> Quick links: [Project History & Handover](./docs/project-history/README.md) · [Developer Handover](./docs/project-history/DEVELOPER_HANDOVER.md) · [Release Readiness](./docs/reports/RELEASE-READINESS.md) · [DESIGN.md](./DESIGN.md) · [docs/README.md](./docs/README.md) · [scripts/README.md](./scripts/README.md)
 
 ---
 
@@ -108,14 +108,14 @@ SELECT 'AUTH_USER_UUID', id FROM public.roles WHERE name = 'Administrator'
 ON CONFLICT (user_id, role_id) DO NOTHING;
 ```
 The user signs in to MeelieFont with that email and password. Never put a Supabase `service_role` key in the browser app.
-The role selector shown without Supabase is only a UI preview; cloud permissions come from the authenticated user's `public.user_roles` record and RLS. Public email sign-ups receive `Administrator`; disable sign-ups in Supabase Dashboard if that is not intended.
+The role selector shown without Supabase is only a UI preview; cloud permissions come from the authenticated user's `public.user_roles` record and RLS. Public email and Google sign-ups receive the least-privileged `Member` role via `handle_new_auth_user()`; staff elevation is granted explicitly by an `Owner` or `Administrator`.
 
 ### Email and Google authentication
-Apply migrations `20261119000400_auth_registration.sql`, `20261119000500_profile_access_policies.sql`, `20261119000600_private_user_catalogs.sql`, and `20261119000700_auth_role_repair.sql` to the hosted project. Email/password registration uses Supabase `signUp`; confirmation mail is sent by Supabase Auth through the SMTP provider configured in **Supabase Dashboard → Authentication → SMTP Settings**. For Resend, use the Resend SMTP host and credentials and a sender address on a domain verified for that Resend key. The browser app does not call the Resend API directly and must not be given a Resend API key. Keep **Confirm email** enabled under **Authentication → Providers → Email** in the hosted project. Local Supabase config disables confirmation for development only. Registration creates the profile and `Administrator` role in a database trigger; client metadata cannot assign roles.
+Apply all migrations in `supabase/migrations/` in chronological order (including `20261119000400_auth_registration.sql` through `20261203000000_cloud_library_backups.sql`). Email/password registration uses Supabase `signUp`; confirmation mail is sent by Supabase Auth through the SMTP provider configured in **Supabase Dashboard → Authentication → SMTP Settings**. For Resend, use the Resend SMTP host and credentials and a sender address on a domain verified for that Resend key. The browser app does not call the Resend API directly and must not be given a Resend API key. Keep **Confirm email** enabled under **Authentication → Providers → Email** in the hosted project. Local Supabase config disables confirmation for development only. Registration creates the profile and assigns `Member` in a database trigger; client metadata cannot assign or elevate roles.
 
 The sign-in screen also supports Google OAuth. Enable Google under **Authentication → Providers → Google** and configure its client ID and secret. In Google Cloud Console, allow the Supabase callback URL `https://<project-ref>.supabase.co/auth/v1/callback`; in Supabase **Authentication → URL Configuration → Redirect URLs**, allow the exact app origins for local development and production. Set `VITE_AUTH_REDIRECT_URL` to the production app origin in the hosting provider's build environment. If omitted, the current page origin is used. Google sign-in creates a Supabase session directly and does not request an additional email verification code.
 
-Roles use the existing `public.roles` and `public.user_roles` tables: `Owner` (Super Admin / Owner), `Administrator` (Admin Perpustakaan), `Librarian` (Petugas), and `Member` (Anggota). New accounts receive `Administrator`; no migration assigns `Owner` automatically. The `current_user_role()` RPC uses `auth.uid()`, returns `NULL` when no role is assigned, and is granted to authenticated users only. Role-management RPCs are revoked from `authenticated` and callable only by `service_role`. Settings no longer exposes role management; an operator changes roles in the Supabase SQL Editor.
+Roles use the existing `public.roles` and `public.user_roles` tables: `Owner` (Super Admin / Owner), `Administrator` (Admin Perpustakaan), `Librarian` (Petugas), and `Member` (Anggota). New self-registered accounts receive `Member`; no migration assigns `Owner` automatically. The `current_user_role()` RPC uses `auth.uid()`, returns `NULL` when no role is assigned, and is granted to `authenticated` users only. Role-management RPCs (`set_library_user_role`, `list_library_role_assignments`, and `list_library_access_requests`) are `SECURITY DEFINER` functions granted to `authenticated` (never `anon` or `PUBLIC`) and enforce `public.has_role('Administrator')` internally—plus server-side guards preventing non-Owners from assigning/modifying `Owner` or demoting the last `Owner`. In Cloud mode, **Settings → Peran & akses** (`RoleAccessSection`) exposes this UI strictly to `Owner` and `Administrator` sessions while all authorization remains enforced by Postgres.
 
 To establish the first Owner, a trusted project operator must explicitly promote the intended, verified account once in the Supabase SQL Editor after applying migrations. Replace the UUID with that account's Auth user ID:
 ```sql
@@ -123,7 +123,7 @@ INSERT INTO public.user_roles (user_id, role_id)
 SELECT 'AUTH_USER_UUID', id FROM public.roles WHERE name = 'Owner'
 ON CONFLICT (user_id, role_id) DO NOTHING;
 ```
-This is intentionally not performed by signup or migration. After the first Owner is established, role changes must be run by an operator in the Supabase SQL Editor.
+This is intentionally not performed by signup or migration. After the first Owner is established, Administrators/Owners can promote staff via **Settings → Peran & akses** or an operator can manage roles directly in the Supabase SQL Editor.
 
 The profile and role-assignment RLS policies allow authenticated users to read their own profile and role only; profile updates are limited to name, phone, and avatar. The book catalog is private by `owner_id`; row access and the atomic add/edit RPCs enforce ownership in the database, not just in the UI. Each signed-in user can scan and manage their own books. Existing catalog rows are assigned to the earliest Administrator role assignment when the private-catalog migration runs; other users' catalogs start empty. If existing rows are present but no Administrator role assignment exists, the migration stops and requires one to be created before retrying. Email verification delivery, SMTP credentials, OAuth secrets, and hosted redirect allowlists are Supabase/provider settings and must be configured outside this repository.
 
@@ -134,7 +134,7 @@ The email sender address and Resend SMTP API key are configured only in **Supaba
 2. Click the confirmation link, sign in with that email/password, and verify the app displays **Login berhasil** and opens the account's own bookshelf.
 3. Use a separate Google test account and choose **Lanjutkan dengan Google**. Confirm that the Supabase callback returns to the app with a session and that no extra email-verification-code prompt appears.
 4. Sign in as two different users. Add a book to the first user's catalog, sign out, then verify the second user's bookshelf and archived list do not show it. Add the same ISBN to the second account to verify ISBN uniqueness is per user.
-5. Verify a signed-in account can read its own role and that direct calls to `set_library_user_role`, `list_library_role_assignments`, and `list_library_access_requests` are rejected for authenticated users.
+5. Verify a signed-in account can read its own role, and that direct RPC calls to `set_library_user_role`, `list_library_role_assignments`, and `list_library_access_requests` are rejected for `anon` and for authenticated `Member`/`Librarian` accounts, while succeeding for `Administrator`/`Owner` accounts (without letting non-Owners promote/demote `Owner`).
 
 ---
 

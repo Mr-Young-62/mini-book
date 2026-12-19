@@ -207,4 +207,47 @@ describe('localBackup utilities', () => {
     expect(localStorage.getItem('readowl_supabase_url')).toBe('https://demo.supabase.co');
     expect(localStorage.getItem('readowl_supabase_key')).toBe('sb_publishable_example_key');
   });
+
+  it('rolls back device storage atomically when an interrupted write throws mid-restore', () => {
+    const previousPayload = buildLocalBackupPayload({
+      books: [sampleBook],
+      loans: [sampleLoan],
+      settings: sampleSettings,
+    });
+    applyLocalBackupToDevice(previousPayload);
+
+    const backingStore = globalThis.localStorage;
+    const originalSetItem = backingStore.setItem.bind(backingStore);
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        get length() {
+          return backingStore.length;
+        },
+        clear: () => backingStore.clear(),
+        getItem: (key: string) => backingStore.getItem(key),
+        key: (i: number) => backingStore.key(i),
+        removeItem: (key: string) => backingStore.removeItem(key),
+        setItem: (key: string, value: string) => {
+          if (key === LOCAL_DATA_KEYS.loans) {
+            throw new Error('QuotaExceededError');
+          }
+          originalSetItem(key, value);
+        },
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const nextPayload = buildLocalBackupPayload({
+      books: [{ ...sampleBook, id: 'book-new', title: 'New Book' }],
+      loans: [],
+      settings: { library_info: { ...sampleSettings.library_info, name: 'Modified Name' } },
+    });
+
+    expect(() => applyLocalBackupToDevice(nextPayload)).toThrow('QuotaExceededError');
+
+    const restoredBooks = JSON.parse(backingStore.getItem(LOCAL_DATA_KEYS.books) || '[]');
+    expect(restoredBooks).toHaveLength(1);
+    expect(restoredBooks[0].title).toBe('Clean Code');
+  });
 });
