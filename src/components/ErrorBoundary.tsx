@@ -46,7 +46,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
     return (
       <div className="flex min-h-[100dvh] w-full items-center justify-center bg-surface p-6">
-        <div className="w-full max-w-lg rounded-[18px] bg-white p-6 shadow-lg">
+        <div className="w-full max-w-lg rounded-[18px] border border-outline-variant/75 bg-surface-container-lowest p-6 shadow-[0_12px_32px_rgba(74,56,38,0.14)]">
           <h1 className="page-title">Terjadi kendala tampilan</h1>
           <p className="mt-2 text-sm leading-relaxed text-on-surface-subtle">
             Halaman ini berhenti karena sebuah error. Data Anda tidak hilang. Muat ulang untuk

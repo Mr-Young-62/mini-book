@@ -28,8 +28,22 @@ jobs:
         run: |
           echo "ready=$([ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  deploy:
+  verify:
     needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run lint
+      - run: npm test
+
+  deploy:
+    needs: [preflight, verify]
     if: needs.preflight.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:

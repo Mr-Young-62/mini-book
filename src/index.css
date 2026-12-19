@@ -617,19 +617,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .btn-save-morph,
-  .btn-save-layer,
-  .segmented-pill-indicator,
-  .segmented-pill-fill,
-  .mobile-nav-indicator-fill,
-  .category-tile-squash,
-  .dropdown-popover-enter {
-    transition: none;
-    animation: none;
-  }
-}
-
 @keyframes tabFadeIn {
   from {
     opacity: 0;
@@ -1560,6 +1547,10 @@
   .mobile-bottom-nav,
   .no-print {
     display: none !important;
+  }
+
+  .content-shell {
+    padding: 0 !important;
   }
 
   .print-only {

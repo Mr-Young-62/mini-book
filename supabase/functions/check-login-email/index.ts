@@ -53,6 +53,12 @@ serve(async (req) => {
     return jsonResponse(400, { error: "invalid_email" });
   }
 
+  // Anti-enumeration default: do not reveal whether an email is registered
+  // unless an operator explicitly opts in for a closed/private deployment.
+  if (Deno.env.get("ALLOW_LOGIN_EMAIL_ENUMERATION") !== "true") {
+    return jsonResponse(200, { exists: null });
+  }
+
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!supabaseUrl || !serviceKey) {

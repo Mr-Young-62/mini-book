@@ -44,6 +44,8 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
   const sheetRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const keyboardNavRef = useRef(false);
+  const highlightedIndexRef = useRef(highlightedIndex);
+  highlightedIndexRef.current = highlightedIndex;
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -151,7 +153,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
         if (options.length > 6) {
           searchInputRef.current?.focus();
         } else {
-          optionRefs.current[highlightedIndex]?.focus();
+          optionRefs.current[highlightedIndexRef.current]?.focus();
         }
       } else {
         sheetRef.current?.focus();

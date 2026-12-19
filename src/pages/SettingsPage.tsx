@@ -1,13 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  BellRing,
   CheckCircle2,
   ChevronDown,
-  Download,
-  LogOut,
   RefreshCw,
-  Smartphone,
   Building,
   Cloud,
   Database,
@@ -15,17 +11,11 @@ import {
   EyeOff,
   HardDrive,
   Save,
-  Trash2,
-  Upload,
-  UserCheck,
   Users,
 } from 'lucide-react';
 import type { UpdaterApi } from '../hooks/useAppUpdater';
 import {
   describeNotificationError,
-  disableAndroidNotifications,
-  enableAndroidNotifications,
-  getNotificationStatus,
   getPushSubscription,
   getVapidPublicKey,
   isAndroidPlatform,
@@ -33,18 +23,25 @@ import {
   isIosStandalone,
   isValidVapidPublicKey,
   isWebPushSupported,
-  NotificationStatus,
   savePushSubscription,
-  showTestNotification,
   subscribeToPush,
   unsubscribeFromPush,
 } from '../services/pushService';
 import { LibraryService } from '../services/libraryService';
 import { LoanService } from '../services/loanService';
 import { LibrarySettings, UserRole } from '../types/library';
-import { Skeleton } from '../components/Skeleton';
-import { OptionSelect, RoleOption, RoleSelect, type SelectOption } from '../components/RoleSelect';
+import { RoleOption } from '../components/RoleSelect';
 import { useToast } from '../components/ToastProvider';
+import {
+  AccountBackupSection,
+  BACKUP_SCHEDULE_OPTIONS,
+} from '../components/settings/AccountBackupSection';
+import {
+  AccessRequest,
+  RoleAccessSection,
+  RoleAssignment,
+} from '../components/settings/RoleAccessSection';
+import { AppSystemSection } from '../components/settings/AppSystemSection';
 import { toLocalDateString } from '../lib/loans';
 import {
   applyLocalBackupToDevice,
@@ -70,53 +67,7 @@ import {
 } from '../lib/supabase';
 import { roleLabel } from '../lib/userRole';
 
-const BACKUP_SCHEDULE_OPTIONS: readonly SelectOption<BackupFrequency>[] = [
-  {
-    value: 'off',
-    label: 'Nonaktif',
-    description: 'Cadangan otomatis dimatikan; buat cadangan secara manual.',
-  },
-  {
-    value: 'daily',
-    label: 'Harian',
-    description: 'Cadangkan otomatis setiap 24 jam saat aplikasi terbuka.',
-  },
-  {
-    value: 'weekly',
-    label: 'Mingguan',
-    description: 'Cadangkan otomatis setiap 7 hari saat aplikasi terbuka.',
-  },
-  {
-    value: 'monthly',
-    label: 'Bulanan',
-    description: 'Cadangkan otomatis setiap 30 hari saat aplikasi terbuka.',
-  },
-];
-
 const HIDE_DATABASE_CONNECTION_UI = true;
-
-interface RoleAssignment {
-  user_id: string;
-  full_name: string;
-  email: string;
-  role_name: UserRole | null;
-}
-
-interface AccessRequest {
-  user_id: string;
-  full_name: string;
-  email: string;
-  requested_at: string;
-  status: string;
-}
-const getInitials = (fullName: string, email: string): string => {
-  const source = (fullName || email || 'U').trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-};
 
 interface SettingsPageProps {
   updater: UpdaterApi;
@@ -183,10 +134,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const iosBrowserHint = pushSupported && isIosDevice() && !isIosStandalone();
   const canManageRoles = userRole === 'Owner' || userRole === 'Administrator';
+  const showRoleManagement = cloudMode && canManageRoles;
   const canEditLibraryProfile = !cloudMode || canManageRoles;
 
-  const loadRoleManagement = async () => {
-    if (!supabase || !canManageRoles) return;
+  const loadRoleManagement = useCallback(async () => {
+    if (!supabase || !showRoleManagement) return;
     setRoleLoading(true);
     setRoleError(null);
     try {
@@ -203,25 +155,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     } finally {
       setRoleLoading(false);
     }
-  };
+  }, [showRoleManagement]);
 
   useEffect(() => {
     void loadRoleManagement();
-  }, [canManageRoles]);
-
-  const [notificationStatus, setNotificationStatus] = useState<NotificationStatus | null>(null);
-  const [notificationBusy, setNotificationBusy] = useState(false);
-  const [notificationError, setNotificationError] = useState<string | null>(null);
-  const [notificationNotice, setNotificationNotice] = useState<string | null>(null);
-
-  const refreshNotificationStatus = useCallback(async () => {
-    const status = await getNotificationStatus();
-    setNotificationStatus(status);
-  }, []);
-
-  useEffect(() => {
-    void refreshNotificationStatus();
-  }, [refreshNotificationStatus]);
+  }, [loadRoleManagement]);
 
   const handleRoleChange = async (userId: string) => {
     if (!supabase) return;
@@ -362,6 +300,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             : 'Pengaturan berhasil disimpan.',
         );
         setSaveSuccess(true);
+        notify({
+          tone: 'success',
+          title: configChanged
+            ? 'Koneksi & pengaturan disimpan'
+            : 'Profil perpustakaan disimpan',
+        });
         setTimeout(() => setSaveSuccess(false), 3200);
       } catch (err: unknown) {
         if (!configChanged) throw err;
@@ -371,7 +315,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           `Koneksi Supabase tersimpan, tetapi pengaturan perpustakaan belum tersimpan ke cloud (${message}). Masuk ulang lalu simpan lagi.`,
         );
       }
-      onRefreshAppState();
+      if (configChanged) {
+        onRefreshAppState();
+      }
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan pengaturan.';
@@ -567,10 +513,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       { id: 'akun', href: '#akun', label: 'Akun & data' },
       { id: 'profil', href: '#profil', label: 'Profil perpustakaan' },
       ...(HIDE_DATABASE_CONNECTION_UI ? [] : [{ id: 'koneksi', href: '#koneksi', label: 'Koneksi database' }]),
-      ...(canManageRoles ? [{ id: 'akses', href: '#akses', label: 'Peran & akses' }] : []),
+      ...(showRoleManagement ? [{ id: 'akses', href: '#akses', label: 'Peran & akses' }] : []),
       { id: 'sistem', href: '#sistem', label: 'Aplikasi & notifikasi' },
     ],
-    [canManageRoles],
+    [showRoleManagement],
   );
 
   const [activeSection, setActiveSection] = useState<string>('akun');
@@ -845,286 +791,43 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </nav>
 
         <div className="space-y-5 min-w-0">
-          {/* 0. Account & Local JSON Storage */}
-          <section
-            id="akun"
-            className="scroll-mt-[152px] lg:scroll-mt-[84px] bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-              <div>
-                <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
-                  <UserCheck className="w-4 h-4 text-primary shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                  <span>Akun &amp; penyimpanan perangkat</span>
-                </h2>
-                <p className="text-xs text-on-surface-subtle mt-0.5">
-                  Kelola sesi akun saat terhubung ke Cloud, serta cadangan data JSON sementara pada perangkat ini.
-                </p>
-              </div>
-              <span
-                className={`px-2.5 py-1 rounded-[10px] text-[11px] font-semibold ${
-                  cloudMode
-                    ? 'bg-primary-container text-on-primary-container'
-                    : 'bg-surface-container text-on-surface-variant'
-                }`}
-              >
-                {cloudMode ? 'Sesi Cloud Aktif' : 'Mode Lokal (JSON perangkat)'}
-              </span>
-            </div>
-
-            {/* Session / Sign out row */}
-            <div className="p-4 sm:p-5 space-y-3">
-              {cloudMode && onSignOut ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-xs font-bold text-on-primary-container"
-                        aria-hidden="true"
-                      >
-                        {getInitials(userEmail || roleLabel[userRole], userEmail || '')}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-on-surface">
-                          {userEmail || 'Akun aktif'}
-                        </p>
-                        <p className="text-xs text-on-surface-subtle">
-                          Peran: <span className="font-semibold text-on-surface-variant">{roleLabel[userRole]}</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    {!confirmSignOut && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmSignOut(true)}
-                        className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-error-container/75 px-4 text-xs font-semibold text-error hover:bg-error-container transition-colors"
-                      >
-                        <LogOut className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" />
-                        <span>Keluar akun</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {confirmSignOut && (
-                    <div
-                      role="alert"
-                      className="rounded-[14px] bg-error-container/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
-                    >
-                      <span className="text-xs font-semibold text-error">
-                        Keluar dari akun ini pada perangkat?
-                      </span>
-                      <div className="flex items-center gap-2 ml-auto">
-                        <button
-                          type="button"
-                          disabled={signOutBusy}
-                          onClick={() => setConfirmSignOut(false)}
-                          className="min-h-[40px] touch-target-y px-4 rounded-full bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-45"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          type="button"
-                          disabled={signOutBusy}
-                          onClick={() => void handleConfirmSignOut()}
-                          className="min-h-[40px] touch-target-y px-4 rounded-full bg-error text-on-error text-xs font-semibold hover:opacity-95 disabled:opacity-45"
-                        >
-                          {signOutBusy ? 'Keluar...' : 'Ya, keluar'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5 max-w-xl">
-                    <p className="text-xs font-semibold text-on-surface">
-                      Aplikasi berjalan tanpa login (Mode Lokal)
-                    </p>
-                    <p className="text-xs text-on-surface-subtle leading-relaxed">
-                      Semua katalog buku dan catatan pinjaman disimpan sementara dalam format JSON di perangkat ini. Untuk masuk dengan akun, keluar akun, serta mengaktifkan pencarian metadata ISBN otomatis, hubungkan koneksi Cloud di bawah.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('koneksi')}
-                    className="inline-flex min-h-[44px] touch-target-y shrink-0 items-center gap-1.5 rounded-full bg-primary-container/80 px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container transition-colors"
-                  >
-                    <Cloud className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
-                    <span>Hubungkan ke Cloud</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Backup & storage */}
-            <div className="p-4 sm:p-5 space-y-4">
-              <div className="max-w-2xl">
-                <h3 className="text-sm font-semibold text-on-surface">
-                  Cadangan data
-                </h3>
-                <p className="text-xs leading-5 text-on-surface-subtle mt-1">
-                  {cloudMode ? (
-                    'Data utama tersinkron ke Cloud Supabase. Buat backup tambahan atau unduh salinan JSON. Backup tidak memuat kunci API atau token login.'
-                  ) : (
-                      <>
-                        Tersimpan di perangkat ini: <span className="font-semibold text-on-surface tabular-nums">{localSummary.bookCount} buku</span>,{' '}
-                        <span className="font-semibold text-on-surface tabular-nums">{localSummary.loanCount} pinjaman</span>{' '}
-                        <span className="tabular-nums">
-                          ({localSummary.approxBytes === 0
-                            ? '0 KB'
-                            : `~${Math.max(1, Math.round(localSummary.approxBytes / 1024))} KB`})
-                        </span>
-                        . Berkas JSON tidak pernah memuat kunci API atau token login.
-                      </>
-                    )}
-                  </p>
-                </div>
-
-              {backupError && (
-                <p
-                  role="alert"
-                  className="rounded-[12px] bg-error-container px-3.5 py-2.5 text-xs font-medium text-error"
-                >
-                  {backupError}
-                </p>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={backupBusy}
-                  onClick={() => void handleDownloadBackup()}
-                  className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
-                  <span>{backupBusy ? 'Menyiapkan...' : 'Unduh cadangan (.json)'}</span>
-                </button>
-
-                {cloudMode && (
-                  <button
-                    type="button"
-                    disabled={backupBusy}
-                    onClick={() => void handleSaveCloudBackup()}
-                    className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-primary-container/80 px-4 text-xs font-semibold text-on-primary-container hover:bg-primary-container disabled:opacity-45 transition-colors"
-                  >
-                    <Cloud className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
-                    <span>{backupBusy ? 'Menyiapkan...' : 'Simpan backup ke Supabase'}</span>
-                  </button>
-                )}
-
-                {!cloudMode && (
-                  <>
-                    <input
-                      ref={restoreInputRef}
-                      type="file"
-                      accept="application/json,.json"
-                      onChange={(event) => void handleRestoreFile(event)}
-                      className="hidden"
-                      aria-label="Pilih berkas cadangan JSON"
-                    />
-                    <button
-                      type="button"
-                      disabled={backupBusy}
-                      onClick={() => restoreInputRef.current?.click()}
-                      className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-surface-container px-4 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-45 transition-colors"
-                    >
-                      <Upload className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
-                      <span>Pulihkan (.json)</span>
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {cloudMode && (() => {
-                const activeBackupOption =
-                  BACKUP_SCHEDULE_OPTIONS.find((opt) => opt.value === backupScheduleFrequency) ??
-                  BACKUP_SCHEDULE_OPTIONS[0];
-                const isBackupActive = backupScheduleFrequency !== 'off';
-                return (
-                  <div className="rounded-[14px] border border-outline-variant/80 bg-surface-container p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label htmlFor="backup-schedule" className="text-xs font-semibold text-on-surface">
-                        Cadangan otomatis
-                      </label>
-                      <span
-                        className={`rounded-[10px] px-2.5 py-0.5 text-[11px] font-semibold ${
-                          isBackupActive
-                            ? 'bg-primary-container text-on-primary-container'
-                            : 'bg-surface-container-high text-on-surface-variant'
-                        }`}
-                      >
-                        {activeBackupOption.label}
-                      </span>
-                    </div>
-                    <OptionSelect<BackupFrequency>
-                      triggerId="backup-schedule"
-                      ariaLabel="Jadwal cadangan otomatis"
-                      sheetTitle="Jadwal cadangan otomatis"
-                      closeLabel="Tutup pemilih jadwal cadangan"
-                      value={backupScheduleFrequency}
-                      options={BACKUP_SCHEDULE_OPTIONS}
-                      matchTriggerWidth
-                      triggerClassName="w-full bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant/80"
-                      onChange={(frequency) => {
-                        const updated = setBackupScheduleFrequency(frequency).frequency;
-                        setBackupScheduleFrequencyState(updated);
-                        const chosen = BACKUP_SCHEDULE_OPTIONS.find((opt) => opt.value === updated);
-                        notify({
-                          tone: 'success',
-                          title: updated === 'off'
-                            ? 'Cadangan otomatis dinonaktifkan'
-                            : `Cadangan otomatis: ${chosen?.label ?? updated}`,
-                          description: chosen?.description,
-                        });
-                      }}
-                    />
-                    <p className="text-[11px] leading-4 text-on-surface-subtle">
-                      Berjalan otomatis saat aplikasi terbuka, sudah masuk akun, dan interval jatuh tempo. Cadangan tidak memuat kunci API atau token.
-                    </p>
-                  </div>
-                );
-              })()}
-
-              {!cloudMode && !confirmClearLocal && (
-                <button
-                  type="button"
-                  disabled={backupBusy}
-                  onClick={() => setConfirmClearLocal(true)}
-                  className="inline-flex min-h-[44px] touch-target-y w-full items-center justify-center gap-2 rounded-[14px] bg-error-container/65 px-4 text-xs font-semibold text-error hover:bg-error-container disabled:opacity-45 transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
-                  <span>Hapus data lokal</span>
-                </button>
-              )}
-
-              {!cloudMode && confirmClearLocal && (
-                <div
-                  role="alert"
-                  className="rounded-[14px] bg-error-container/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
-                >
-                  <span className="text-xs font-semibold text-error">
-                    Hapus seluruh data sementara (buku, pinjaman, profil) di perangkat ini?
-                  </span>
-                  <div className="flex items-center gap-2 ml-auto">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearLocal(false)}
-                      className="min-h-[40px] touch-target-y px-4 rounded-full bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmClearLocal}
-                      className="min-h-[40px] touch-target-y px-4 rounded-full bg-error text-on-error text-xs font-semibold hover:opacity-95"
-                    >
-                      Ya, hapus
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
+          <AccountBackupSection
+            cloudMode={cloudMode}
+            showConnectionShortcut={!HIDE_DATABASE_CONNECTION_UI}
+            userEmail={userEmail}
+            userRole={userRole}
+            canSignOut={Boolean(onSignOut)}
+            confirmSignOut={confirmSignOut}
+            signOutBusy={signOutBusy}
+            localSummary={localSummary}
+            backupBusy={backupBusy}
+            backupError={backupError}
+            backupScheduleFrequency={backupScheduleFrequency}
+            confirmClearLocal={confirmClearLocal}
+            restoreInputRef={restoreInputRef}
+            onRequestSignOut={() => setConfirmSignOut(true)}
+            onCancelSignOut={() => setConfirmSignOut(false)}
+            onConfirmSignOut={() => void handleConfirmSignOut()}
+            onScrollToConnection={() => scrollToSection('koneksi')}
+            onDownloadBackup={() => void handleDownloadBackup()}
+            onSaveCloudBackup={() => void handleSaveCloudBackup()}
+            onRestoreFile={(event) => void handleRestoreFile(event)}
+            onChangeBackupFrequency={(frequency) => {
+              const updated = setBackupScheduleFrequency(frequency).frequency;
+              setBackupScheduleFrequencyState(updated);
+              const chosen = BACKUP_SCHEDULE_OPTIONS.find((opt) => opt.value === updated);
+              notify({
+                tone: 'success',
+                title: updated === 'off'
+                  ? 'Cadangan otomatis dinonaktifkan'
+                  : `Cadangan otomatis: ${chosen?.label ?? updated}`,
+                description: chosen?.description,
+              });
+            }}
+            onRequestClearLocal={() => setConfirmClearLocal(true)}
+            onCancelClearLocal={() => setConfirmClearLocal(false)}
+            onConfirmClearLocal={handleConfirmClearLocal}
+          />
 
           {/* Form covers Profile + Database */}
           <form onSubmit={handleSaveSettings} className="space-y-5">
@@ -1459,9 +1162,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {/* Primary Save Bar */}
             <div className="bg-surface-container-low border border-outline-variant/80 rounded-[18px] px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs text-on-surface-subtle">
-                {canEditLibraryProfile
-                  ? 'Simpan perubahan profil perpustakaan dan koneksi database secara bersamaan.'
-                  : 'Simpan perubahan koneksi database untuk akun Anda.'}
+                {HIDE_DATABASE_CONNECTION_UI
+                  ? 'Simpan perubahan profil perpustakaan pada aplikasi.'
+                  : canEditLibraryProfile
+                    ? 'Simpan perubahan profil perpustakaan dan koneksi database secara bersamaan.'
+                    : 'Simpan perubahan koneksi database untuk akun Anda.'}
               </p>
               <button
                 type="submit"
@@ -1474,401 +1179,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </form>
 
-          {/* 3. Team & Role Management */}
-          {canManageRoles && (
-            <section
-              id="akses"
-              className="scroll-mt-[152px] lg:scroll-mt-[84px] rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-                <div>
-                  <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
-                    <Users className="h-4 w-4 text-tertiary shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                    <span>Peran & permintaan akses</span>
-                  </h2>
-                  <p className="text-xs text-on-surface-subtle mt-0.5">
-                    Atur izin anggota. Perubahan peran diproses langsung melalui server.
-                  </p>
-                </div>
-
-                {accessRequests.length > 0 && (
-                  <span className="rounded-[10px] bg-warning-container px-2.5 py-1 text-[11px] font-semibold text-on-warning-container">
-                    {accessRequests.length} permintaan baru
-                  </span>
-                )}
-              </div>
-
-              {roleError && (
-                <p
-                  role="alert"
-                  className="bg-error-container px-4 py-3 sm:px-5 text-xs font-medium text-error"
-                >
-                  {roleError}
-                </p>
-              )}
-              {roleNotice && (
-                <p
-                  role="status"
-                  className="bg-primary-container px-4 py-3 sm:px-5 text-xs font-medium text-on-primary-container"
-                >
-                  {roleNotice}
-                </p>
-              )}
-
-              {accessRequests.length > 0 && (
-                <div className="divide-y divide-outline-variant">
-                  <div className="px-4 py-2.5 sm:px-5 text-xs font-semibold text-on-surface-variant">
-                    Permintaan akses menunggu
-                  </div>
-                  {accessRequests.map((request) => (
-                    <div
-                      key={request.user_id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-on-surface">
-                          {request.full_name}
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant">
-                          {request.email} ·{' '}
-                          {new Date(request.requested_at).toLocaleString('id-ID')}
-                        </p>
-                      </div>
-                      <span className="rounded-[10px] bg-warning-container px-2.5 py-1 text-[11px] font-semibold text-on-warning-container">
-                        {request.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="divide-y divide-outline-variant">
-                <div className="px-4 py-2.5 sm:px-5 text-xs font-semibold text-on-surface-variant">
-                  Daftar akun & peran
-                </div>
-                {roleLoading ? (
-                  <div
-                    role="status"
-                    aria-label="Memuat daftar akun dan peran"
-                    className="divide-y divide-outline-variant"
-                  >
-                    {[1, 2].map((idx) => (
-                      <div
-                        key={`role-skeleton-${idx}`}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <Skeleton tone="strong" className="h-9 w-9 shrink-0 rounded-full" />
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <Skeleton tone="strong" className="h-3.5 w-32 max-w-full rounded-full" />
-                            <Skeleton className="h-3 w-44 max-w-full rounded-full" />
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
-                          <Skeleton className="h-10 w-32 flex-1 sm:flex-initial rounded-[14px]" />
-                          <Skeleton tone="strong" className="h-10 w-24 shrink-0 rounded-full" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : roleAssignments.length === 0 ? (
-                  <p className="px-4 py-3.5 sm:px-5 text-xs text-on-surface-subtle">
-                    {isSupabaseConfigured
-                      ? 'Belum ada profil pengguna yang terdaftar.'
-                      : 'Manajemen peran aktif setelah koneksi cloud Supabase terhubung.'}
-                  </p>
-                ) : (
-                  roleAssignments.map((assignment) => {
-                    const selectedRole =
-                      roleSelections[assignment.user_id] ||
-                      assignment.role_name ||
-                      'Member';
-                    return (
-                      <div
-                        key={assignment.user_id}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tertiary-container text-xs font-semibold text-on-tertiary-container"
-                            aria-hidden="true"
-                          >
-                            {getInitials(assignment.full_name, assignment.email)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-on-surface">
-                              {assignment.full_name}
-                            </p>
-                            <p className="truncate text-[11px] text-on-surface-variant">
-                              {assignment.email}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
-                          <RoleSelect
-                            ariaLabel={`Peran ${assignment.email}`}
-                            value={selectedRole}
-                            options={roleOptions}
-                            disabled={roleBusyUserId === assignment.user_id}
-                            onChange={(nextRole) =>
-                              setRoleSelections((current) => ({
-                                ...current,
-                                [assignment.user_id]: nextRole,
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleRoleChange(assignment.user_id)
-                            }
-                            disabled={
-                              roleBusyUserId === assignment.user_id ||
-                              selectedRole === assignment.role_name
-                            }
-                            className="btn-primary-tactile min-h-[44px] touch-target-y rounded-full px-4 text-xs font-semibold disabled:opacity-[0.38]"
-                          >
-                            {roleBusyUserId === assignment.user_id
-                              ? 'Menyimpan...'
-                              : 'Simpan'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </section>
+          {showRoleManagement && (
+            <RoleAccessSection
+              isSupabaseConfigured={isSupabaseConfigured}
+              roleAssignments={roleAssignments}
+              accessRequests={accessRequests}
+              roleSelections={roleSelections}
+              roleOptions={roleOptions}
+              roleLoading={roleLoading}
+              roleBusyUserId={roleBusyUserId}
+              roleError={roleError}
+              roleNotice={roleNotice}
+              onChangeSelection={(userId, nextRole) =>
+                setRoleSelections((current) => ({
+                  ...current,
+                  [userId]: nextRole,
+                }))
+              }
+              onSaveRole={(userId) => void handleRoleChange(userId)}
+            />
           )}
 
-          {/* 4. System Updates & Device Notifications */}
-          <section
-            id="sistem"
-            className="scroll-mt-[152px] lg:scroll-mt-[84px] bg-surface-container-lowest rounded-[18px] shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden divide-y divide-outline-variant"
-          >
-            {/* App Updates Header */}
-            <div className="px-4 py-3.5 sm:px-5 sm:py-4">
-              <h2 className="inline-flex items-center gap-2 text-[16px] font-semibold text-on-surface">
-                <RefreshCw className="w-4 h-4 text-peach shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                <span>Pembaruan aplikasi</span>
-              </h2>
-              <p className="text-xs text-on-surface-subtle mt-0.5">
-                Informasi rilis yang terpasang dan pemeriksaan versi terbaru.
-              </p>
-            </div>
-
-            {/* Version Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-outline-variant">
-              <div className="px-4 py-3 sm:px-5">
-                <span className="block text-[11px] font-medium text-on-surface-subtle">
-                  Versi terpasang
-                </span>
-                <div className="mt-0.5 text-xs font-semibold tabular-nums text-on-surface">
-                  {updater.currentVersion} ({updater.currentVersionCode || 'local'})
-                </div>
-              </div>
-              <div className="px-4 py-3 sm:px-5">
-                <span className="block text-[11px] font-medium text-on-surface-subtle">
-                  Versi terbaru
-                </span>
-                <div className="mt-0.5 text-xs font-semibold tabular-nums text-on-surface">
-                  {updater.platform === 'desktop'
-                    ? updater.desktop.version || '-'
-                    : updater.manifest
-                    ? `${updater.manifest.version} (${updater.manifest.versionCode})`
-                    : '-'}
-                </div>
-              </div>
-            </div>
-
-            {/* Update Check Action */}
-            <div className="px-4 py-3.5 sm:px-5 space-y-3">
-              {updater.platform === 'desktop' &&
-                updater.desktop.available &&
-                updater.desktop.version && (
-                  <div className="rounded-[12px] bg-primary-container p-3 space-y-2 text-xs text-on-primary-container">
-                    <div className="font-semibold">
-                      Pembaruan v{updater.desktop.version} tersedia
-                    </div>
-                    {updater.desktop.notes &&
-                      updater.desktop.notes.split('\n').map((line, index) =>
-                        line.trim() ? (
-                          <div key={`${index}-${line}`}>{line.trim()}</div>
-                        ) : null,
-                      )}
-                    <div>
-                      <button
-                        type="button"
-                        onClick={updater.openDialog}
-                        className="btn-primary-tactile inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
-                      >
-                        Perbarui sekarang
-                      </button>
-                    </div>
-                  </div>
-                )}
-              {updater.platform === 'desktop' &&
-                !updater.desktop.available &&
-                updater.desktop.manualStatus === 'up_to_date' && (
-                  <p className="text-xs font-medium text-on-primary-container">
-                    Anda sudah menggunakan versi terbaru.
-                  </p>
-                )}
-              {updater.platform === 'desktop' &&
-                updater.desktop.manualStatus === 'error' &&
-                updater.desktop.error && (
-                  <p className="text-xs font-medium text-on-warning-container">
-                    Tidak dapat memeriksa pembaruan: {updater.desktop.error}
-                  </p>
-                )}
-
-              {updater.platform !== 'desktop' &&
-                updater.status === 'available' &&
-                updater.manifest && (
-                  <div className="rounded-[12px] bg-primary-container p-3 space-y-2 text-xs text-on-primary-container">
-                    <div className="font-semibold">
-                      Pembaruan v{updater.manifest.version} tersedia
-                    </div>
-                    {updater.manifest.changelog.map((entry, index) => (
-                      <div key={`${index}-${entry}`}>{entry}</div>
-                    ))}
-                    <div>
-                      <button
-                        type="button"
-                        onClick={updater.openDialog}
-                        className="btn-primary-tactile inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
-                      >
-                        Perbarui sekarang
-                      </button>
-                    </div>
-                  </div>
-                )}
-              {updater.platform !== 'desktop' &&
-                updater.status === 'up_to_date' && (
-                  <p className="text-xs font-medium text-on-primary-container">
-                    Anda sudah menggunakan versi terbaru.
-                  </p>
-                )}
-              {updater.platform !== 'desktop' &&
-                updater.status === 'unavailable' && (
-                  <p className="text-xs font-medium text-on-warning-container">
-                    {updater.statusMessage || 'Tidak dapat memeriksa pembaruan. Periksa koneksi internet.'}
-                  </p>
-                )}
-              {updater.platform !== 'desktop' &&
-                updater.status === 'disabled' && (
-                  <p className="text-xs text-on-surface-subtle">
-                    {updater.platform === 'ios'
-                      ? 'Pembaruan aplikasi iOS dikelola melalui App Store atau TestFlight.'
-                      : updater.platform === 'android'
-                        ? 'Pemeriksaan pembaruan otomatis hanya aktif pada build rilis Android.'
-                        : 'Aplikasi web selalu memuat versi terbaru secara otomatis saat halaman dimuat ulang.'}
-                  </p>
-                )}
-
-              {(updater.platform === 'desktop' || updater.config.enabled) && (
-                <button
-                  type="button"
-                  onClick={() => void updater.checkManually()}
-                  disabled={updater.checking}
-                  className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${updater.checking ? 'animate-spin' : ''}`}
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {updater.checking ? 'Memeriksa...' : 'Periksa pembaruan'}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {/* Push Notifications Sibling Row */}
-            {pushSupported && (
-              <div className="px-4 py-4 sm:px-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <BellRing
-                      className="w-4 h-4 text-primary"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    <h3 className="text-sm font-semibold text-on-surface">
-                      Notifikasi pembaruan (Web / iOS)
-                    </h3>
-                  </div>
-
-                  <span
-                    className={`rounded-[10px] px-2.5 py-1 text-[11px] font-semibold ${
-                      pushSubscribed
-                        ? 'bg-primary-container text-on-primary-container'
-                        : 'bg-surface-container text-on-surface-variant'
-                    }`}
-                  >
-                    {pushSubscribed ? 'Aktif' : 'Nonaktif'}
-                  </span>
-                </div>
-
-                <p className="text-xs text-on-surface-subtle">
-                  Dapatkan pemberitahuan saat versi baru aplikasi tersedia di perangkat ini.
-                </p>
-
-                {!pushConfigured && (
-                  <p className="rounded-[12px] bg-surface-container-low p-3 text-xs text-on-surface-subtle">
-                    Notifikasi web push belum diaktifkan pada build ini (menunggu kunci VAPID pada konfigurasi deploy).
-                  </p>
-                )}
-
-                {iosBrowserHint && pushConfigured && (
-                  <p className="rounded-[12px] bg-warning-container p-3 text-xs text-on-warning-container">
-                    iOS hanya mengirim notifikasi ke aplikasi yang terpasang di Layar Utama. Di Safari, pilih <strong>Bagikan</strong> lalu{' '}
-                    <strong>Tambahkan ke Layar Utama</strong>, kemudian aktifkan dari sana.
-                  </p>
-                )}
-
-                {pushError && (
-                  <p
-                    role="alert"
-                    className="rounded-[12px] bg-error-container p-3 text-xs font-medium text-error"
-                  >
-                    {pushError}
-                  </p>
-                )}
-
-                {pushConfigured && (
-                  <div>
-                    {pushSubscribed ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleDisablePush()}
-                        disabled={pushBusy}
-                        className="inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full bg-surface-container px-5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-[0.38]"
-                      >
-                        <span>
-                          {pushBusy ? 'Memproses...' : 'Nonaktifkan notifikasi'}
-                        </span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleEnablePush()}
-                        disabled={pushBusy}
-                        className="btn-primary-tactile inline-flex min-h-[44px] touch-target-y items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-[0.38]"
-                      >
-                        <BellRing className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                        <span>
-                          {pushBusy ? 'Mengaktifkan...' : 'Aktifkan notifikasi'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+          <AppSystemSection
+            updater={updater}
+            pushSupported={pushSupported}
+            pushConfigured={pushConfigured}
+            pushSubscribed={pushSubscribed}
+            pushBusy={pushBusy}
+            pushError={pushError}
+            iosBrowserHint={iosBrowserHint}
+            onEnablePush={() => void handleEnablePush()}
+            onDisablePush={() => void handleDisablePush()}
+          />
         </div>
       </div>
     </div>

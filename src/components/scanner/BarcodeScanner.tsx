@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { BarcodeFormat, BrowserMultiFormatReader, DecodeHintType } from '@zxing/library';
+import type { BrowserMultiFormatReader, BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Flashlight, RotateCcw, ImagePlus, Camera, AlertCircle, X } from 'lucide-react';
 import { resolveScannedCode, type ResolvedCode } from '../../services/codeResolver';
 
@@ -7,12 +7,32 @@ type Engine = 'native' | 'zxing';
 type ScanChoice = { rawValue: string; format: string; engine: Engine };
 type LastSeen = { text: string; count: number; at: number; firstSeen: number; format: string; engine: Engine };
 
-const FORMATS = [
-  BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
-  BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.CODE_93,
-  BarcodeFormat.ITF, BarcodeFormat.CODABAR,
-  BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX,
-];
+type ZxingModule = typeof import('@zxing/library');
+
+function getZxingFormats(zxing: ZxingModule): BarcodeFormat[] {
+  const { BarcodeFormat: F } = zxing;
+  return [
+    F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E,
+    F.CODE_128, F.CODE_39, F.CODE_93,
+    F.ITF, F.CODABAR,
+    F.QR_CODE, F.DATA_MATRIX,
+  ];
+}
+
+function getCameraErrorMessage(err: unknown): string {
+  const name = (err as { name?: string } | null)?.name;
+  const message = (err as { message?: string } | null)?.message;
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan peramban.';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'Kamera tidak ditemukan pada perangkat ini.';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Kamera sedang digunakan aplikasi lain. Tutup aplikasi lain lalu coba lagi.';
+  }
+  return `Kamera gagal dibuka: ${message || String(err)}`;
+}
 
 const NATIVE_FORMATS = [
   'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code', 'data_matrix',
@@ -93,14 +113,14 @@ export function BarcodeScanner({ onDetected, onScan, onClose, active = true, isP
     onDetected?.(resolved);
     if (onResetScan) onResetScan();
     return true;
-  }, [onDetected, onResetScan, onScan]);
+  }, [isProcessing, onDetected, onResetScan, onScan]);
 
   emitRef.current = emit;
 
   useEffect(() => {
     if (!active) return;
     resetScanState();
-  }, [active]);
+  }, [active, resetScanState]);
 
   const handleDecoded = useCallback((text: string, format: string, engine: Engine) => {
     const value = text.trim();
@@ -146,14 +166,16 @@ useEffect(() => {
     };
 
     const startZxing = async (video: HTMLVideoElement) => {
-      const hints = new Map<DecodeHintType, unknown>();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, FORMATS);
-      hints.set(DecodeHintType.TRY_HARDER, true);
-      const zxingReader = new BrowserMultiFormatReader(hints, 100);
-      reader = zxingReader;
-      readerRef.current = zxingReader;
-
       try {
+        const zxing = await import('@zxing/library');
+        if (cancelled || doneRef.current) return;
+        const hints = new Map<DecodeHintType, unknown>();
+        hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, getZxingFormats(zxing));
+        hints.set(zxing.DecodeHintType.TRY_HARDER, true);
+        const zxingReader = new zxing.BrowserMultiFormatReader(hints, 100);
+        reader = zxingReader;
+        readerRef.current = zxingReader;
+
         const streamConstraints: MediaStreamConstraints = {
           audio: false,
           video: {
@@ -172,11 +194,9 @@ useEffect(() => {
             handleDecoded(result.getText(), fmt.toString(), 'zxing');
           }
         );
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (!cancelled && !doneRef.current) {
-          setError(e?.name === 'NotAllowedError'
-            ? 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan peramban.'
-            : `Kamera gagal dibuka: ${e?.message || e}`);
+          setError(getCameraErrorMessage(e));
         }
       }
     };
@@ -260,10 +280,8 @@ useEffect(() => {
         }
 
         await startZxing(video);
-      } catch (e: any) {
-        setError(e?.name === 'NotAllowedError'
-          ? 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan peramban.'
-          : `Kamera gagal dibuka: ${e?.message || e}`);
+      } catch (e: unknown) {
+        setError(getCameraErrorMessage(e));
       }
     }
 
@@ -320,10 +338,11 @@ useEffect(() => {
       }
 
       if (imageResults.length === 0) {
+        const zxing = await import('@zxing/library');
         const hints = new Map<DecodeHintType, unknown>();
-        hints.set(DecodeHintType.POSSIBLE_FORMATS, FORMATS);
-        hints.set(DecodeHintType.TRY_HARDER, true);
-        const reader = new BrowserMultiFormatReader(hints, 100);
+        hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, getZxingFormats(zxing));
+        hints.set(zxing.DecodeHintType.TRY_HARDER, true);
+        const reader = new zxing.BrowserMultiFormatReader(hints, 100);
         const result = await reader.decodeFromImageUrl(objectUrl);
         imageResults.push({ rawValue: result.getText(), format: result.getBarcodeFormat().toString(), engine: 'zxing' });
       }
@@ -360,7 +379,7 @@ useEffect(() => {
   };
 
   return (
-    <div className="flex flex-col gap-3.5 rounded-[18px] bg-white shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-3.5 sm:p-5">
+    <div className="flex flex-col gap-3.5 rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-3.5 sm:p-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -438,7 +457,10 @@ useEffect(() => {
             <div className="pointer-events-none absolute inset-x-8 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-warning/90" />
           </div>
 
-          <div className="flex items-center gap-2 border-t border-outline-variant pt-3 text-[13px] font-medium text-on-surface">
+          <div
+            aria-live="polite"
+            className="flex items-center gap-2 border-t border-outline-variant pt-3 text-[13px] font-medium text-on-surface"
+          >
             <Camera className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.5} aria-hidden="true" />
             <span>{hint}</span>
           </div>

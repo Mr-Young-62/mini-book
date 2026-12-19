@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { saveBackupToSupabase } from './cloudBackup';
+import {
+  deleteCloudBackup,
+  loadLatestCloudBackup,
+  saveBackupToSupabase,
+} from './cloudBackup';
 import type { LocalBackupData } from './localBackup';
 
 const sampleBackup: LocalBackupData = {
@@ -55,5 +59,64 @@ describe('cloudBackup', () => {
 
     await expect(saveBackupToSupabase(sampleBackup, client)).rejects.toThrow(/Login Supabase/);
     expect(client.from).not.toHaveBeenCalled();
+  });
+
+  it('loads and validates the latest cloud backup, returning null when none exists', async () => {
+    const maybeSingle = vi.fn().mockResolvedValueOnce({
+      data: {
+        id: 'b-latest',
+        owner_id: 'user-1',
+        schema_version: 1,
+        data: sampleBackup,
+        created_at: '2026-12-04T00:00:00Z',
+      },
+      error: null,
+    }).mockResolvedValueOnce({
+      data: null,
+      error: null,
+    });
+    const limit = vi.fn().mockReturnValue({ maybeSingle });
+    const order = vi.fn().mockReturnValue({ limit });
+    const eq = vi.fn().mockReturnValue({ order });
+    const select = vi.fn().mockReturnValue({ eq });
+    const client = {
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }) },
+      from: vi.fn().mockReturnValue({ select }),
+    } as unknown as SupabaseClient;
+
+    const restored = await loadLatestCloudBackup(client);
+    expect(restored?.row.id).toBe('b-latest');
+    expect(restored?.backup.schemaVersion).toBe(1);
+
+    const empty = await loadLatestCloudBackup(client);
+    expect(empty).toBeNull();
+  });
+
+  it('rejects corrupted or incompatible cloud backup payloads and empty delete IDs', async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: {
+        id: 'b-bad',
+        owner_id: 'user-1',
+        schema_version: 99,
+        data: { schemaVersion: 99, books: [], loans: [] },
+        created_at: '2026-12-04T00:00:00Z',
+      },
+      error: null,
+    });
+    const limit = vi.fn().mockReturnValue({ maybeSingle });
+    const order = vi.fn().mockReturnValue({ limit });
+    const eq = vi.fn().mockReturnValue({ order });
+    const select = vi.fn().mockReturnValue({ eq });
+    const delEq = vi.fn().mockResolvedValue({ error: null });
+    const del = vi.fn().mockReturnValue({ eq: delEq });
+    const client = {
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }) },
+      from: vi.fn((table: string) => ({ select, delete: del, table })),
+    } as unknown as SupabaseClient;
+
+    await expect(loadLatestCloudBackup(client)).rejects.toThrow(/Backup cloud tidak valid/);
+    await expect(deleteCloudBackup('   ', client)).rejects.toThrow(/ID backup kosong/);
+    await deleteCloudBackup('b-bad', client);
+    expect(delEq).toHaveBeenCalledWith('id', 'b-bad');
   });
 });

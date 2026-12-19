@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, LogOut, ShieldAlert } from 'lucide-react';
 import { SupabaseClient } from '@supabase/supabase-js';
 import brandLogo from '../assets/meeliefont-logo.png';
+import { BrandSymbol } from '../components/BrandMark';
 import {
   AuthErrorFeedback,
   AuthErrorField,
@@ -121,7 +122,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         if (signInError) throw signInError;
       }
     } catch (authError) {
-      if (mode === 'login' && isInvalidCredentialsError(authError)) {
+      if (
+        mode === 'login' &&
+        import.meta.env.VITE_ENABLE_LOGIN_EMAIL_CHECK === 'true' &&
+        isInvalidCredentialsError(authError)
+      ) {
         let emailExists: boolean | null = null;
         let timeoutId: number | undefined;
         try {
@@ -210,8 +215,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   return (
     <main className="min-h-dvh bg-surface flex items-center justify-center p-4">
       <section className="w-full max-w-sm rounded-[18px] bg-surface-container-lowest shadow-[0_1px_3px_rgba(74,56,38,0.04)] p-5 sm:p-8 modal-dialog-enter">
-        <div className="mb-6 flex flex-col items-center gap-3">
-          <img src={brandLogo} alt="MeelieFont" className="h-20 w-56 object-cover object-center" />
+        <div className="mb-6 flex flex-col items-center gap-2.5">
+          <div className="inline-flex items-center gap-2.5">
+            <span className="brand-mark" aria-hidden="true">
+              <BrandSymbol className="w-[18px] h-[18px]" />
+            </span>
+            <img
+              src={brandLogo}
+              alt="MeelieFont"
+              className="h-12 sm:h-14 w-auto max-w-[196px] object-contain drop-shadow-[0_1px_2px_rgba(74,56,38,0.14)]"
+            />
+          </div>
           <div className="text-center">
             <p className="text-xs font-medium text-on-surface-subtle">
               {mode === 'login' ? 'Masuk ke akun perpustakaan' : 'Buat akun perpustakaan'}

@@ -13,6 +13,7 @@ import {
   PanelLeftOpen,
   X,
 } from 'lucide-react';
+import { BrandSymbol } from '../components/BrandMark';
 import { UserRole } from '../types/library';
 import { roleLabel } from '../lib/userRole';
 import { useDialogA11y } from '../hooks/useDialogA11y';
@@ -171,7 +172,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
               title="MeelieFont"
             >
               <span className="brand-mark" aria-hidden="true">
-                <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                <BrandSymbol className="w-[18px] h-[18px]" />
               </span>
               <span className="brand-text-group">
                 <span className="brand-text">MEELIEFONT</span>
@@ -280,7 +281,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             aria-label="Beranda MeelieFont"
           >
             <span className="brand-mark" aria-hidden="true">
-              <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+              <BrandSymbol className="w-[18px] h-[18px]" />
             </span>
             <span className="brand-text">MEELIEFONT</span>
           </button>

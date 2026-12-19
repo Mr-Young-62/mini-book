@@ -53,16 +53,19 @@ Dokumen ini menjadi sumber arah visual resmi (*style direction*) untuk seluruh a
   - `--motion-move`: `cubic-bezier(0.4, 0.0, 0.2, 1.0)` (`ease-in-out` untuk indikator tab yang bergeser).
 - **Aturan Mikro-interaksi:** Efek tekan global `scale(0.97)` dengan *squash & stretch* pada tombol CTA, tile kategori Beranda (`.category-tile-squash`), tombol morph simpan, serta indikator pil geser (`.segmented-pill-fill` dan `.mobile-nav-indicator-fill` saat berpindah tab); dialog masuk dari `scale(0.95)` tanpa pantulan (*no bounce*), *follow-through* isi modal `45ms`, daftar bertahap `.stagger-row` `45ms`, *anticipation + blur cross-fade* pada tombol simpan buku, dan `will-change: transform` hanya pada lapisan bergerak aktif. Hover dibatasi dalam `@media (hover: hover) and (pointer: fine)`. Seluruh gerak non-esensial berhenti saat `prefers-reduced-motion: reduce`.
 
-## 7. Kebijakan Aset Ilustrasi 2D & Rak Buku
+## 7. Kebijakan Aset Ilustrasi 2D, Rak Buku, & Identitas Merek
+- **Simbol & Wordmark Merek:** `BrandSymbol` (`src/components/BrandMark.tsx`, aset vektor `public/icons/brand-symbol.svg`) memadukan buku terbuka, daun botani `#B6F2C9`, dan pita penanda madu `#E8A224` di atas kapsul `#1B6D43` (`.brand-mark` pada `MainLayout.tsx` dan lockup horizontal `AuthPage.tsx`). Wordmark `src/assets/meeliefont-logo.png` (`684×256` setelah pemangkasan margin transparan) dirender utuh dengan `object-contain`, sementara ikon aplikasi terpasang (`public/icons/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`, Android adaptive mipmaps, iOS AppIcon, Tauri icons, dan `PlayStoreUpdateProgress.tsx`) mempertahankan emblem resmi MeelieFont secara konsisten.
 - Seluruh ilustrasi 2D di `src/assets/` dan `src/components/LibraryIllustrations.tsx` diselaraskan warnanya dengan palet M3 Expressive Botanical (`#1B6D43`, `#E8A224`, `#7D4E7D`), duduk di atas halo radial hangat dan bayangan kontak elips agar tidak terlihat mengambang.
 - Tampilan rak kayu berilustrasi 2D 9-slice (`src/assets/bookshelf/` dan `src/components/WoodenBookshelf.tsx`) aktif di menu `Rak Buku` dengan responsivitas grid dinamis untuk mobile (3 buku per baris) hingga desktop (4 sampai 6 buku per baris), dilengkapi bayangan rongga dalam (`.wooden-shelf-bay-ao`), efek miring fisik buku saat hover di desktop, serta prop lilin baca di slot kosong ujung baris terakhir.
 
 ## 8. Kontrol Form Custom & Kebijakan Komponen
 - **Zero Native OS Pickers & Dialogs:** Dilarang memakai `<select>`, `<input type="date">`, atau dialog `window.confirm`/`window.alert`/`window.prompt` bawaan browser agar warna, radius, dan pengalaman mobile tetap 100% menyatu dengan tema Warm Paper.
-- **Komponen Resmi:**
+- **Komponen Resmi & Arsitektur Modular:**
   - `src/components/DatePicker.tsx`: pemilih tanggal custom (popover portal di desktop, *bottom sheet* di mobile, dukungan `Tab` focus-trap, tombol panah antar hari, dan `Esc`).
   - `src/components/CategorySelect.tsx`: pemilih kategori dengan pencarian bawaan saat jumlah kategori besar.
-  - `src/components/RoleSelect.tsx`: pemilih peran pengguna portal di Pengaturan dengan deskripsi peran ringkas.
+  - `src/components/RoleSelect.tsx`: pemilih peran pengguna portal & opsi umum (`OptionSelect`, termasuk jadwal cadangan otomatis di Pengaturan).
+  - `src/components/StockBadge.tsx` & `src/lib/books.ts`: indikator stok non-warna-saja (ikon status + `tabular-nums`) dan pemformat penulis terpusat di seluruh halaman.
+  - Komponen halaman terpecah per tanggung jawab pada `src/components/{bookshelf,dashboard,loans,scanner,settings}/` serta pemuatan bertahap (`PAGE_BATCH_SIZE = 36`) untuk katalog besar pada `BookshelfPage.tsx`.
   - Kontrol urutan `Rak Buku` (`BookshelfPage.tsx`): popover custom `Terbaru`, `Judul A–Z`, dan `Stok siap`.
 - **Aturan Portal & Fokus:** Popover di dalam kartu `overflow-hidden` wajib dirender lewat `createPortal(..., document.body)`. Jika berada di dalam modal ber-`useDialogA11y`, interceptor keyboard `Tab` pada fase *capture* harus menahan fokus di dalam popover terlebih dulu dan mengembalikan fokus ke tombol pemicu saat ditutup.
 

@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   QrCode,
   Search,
-  Clock3,
   BookMarked,
   Library,
   ChevronLeft,
@@ -15,27 +13,23 @@ import {
   LayoutGrid,
   CalendarClock,
   AlertTriangle,
-  Archive,
-  Pencil,
-  RotateCcw,
   X,
 } from 'lucide-react';
 import { LibraryService } from '../services/libraryService';
 import { LoanService } from '../services/loanService';
 import { ActivityLog, Book, LoanRecord, UserRole } from '../types/library';
-import { formatIsbn } from '../services/isbnValidator';
+import { formatAuthorList } from '../lib/books';
 import { getLoanDuration, getLoanStatus, loanStatusLabel, toLocalDateString } from '../lib/loans';
 import { getActiveLoanCountByBook, getActiveLoansForBook, getBookStockInfo } from '../lib/stock';
 import { BookCard } from '../components/BookCard';
-import { ActiveBookLoansStrip } from '../components/ActiveBookLoansStrip';
+import { StockBadge } from '../components/StockBadge';
 import { BookCardSkeleton, Skeleton } from '../components/Skeleton';
 import { getCategorySwatchByIndex } from '../lib/categoryColor';
 import { formatCategoryDisplayName } from '../lib/categoryOptions';
-import { formatActivityDescription } from '../lib/activityLog';
-import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useSearchShortcut } from '../hooks/useSearchShortcut';
+import { QuickBookModal } from '../components/dashboard/QuickBookModal';
+import { RecentActivitySection } from '../components/dashboard/RecentActivitySection';
 import {
-  EmptyNotesAccent,
   EmptySearchIllustration,
   LoanEmptyCardAccent,
   ReadingCornerEmptyIllustration,
@@ -57,98 +51,6 @@ const getCategoryIcon = (name: string) => {
   return BookMarked;
 };
 
-const getActivityBadgeStyle = (action: string): string => {
-  switch (action) {
-    case 'BOOK_ADDED':
-    case 'BOOK_RESTORED':
-    case 'LOAN_RETURNED':
-      return 'bg-primary-container/65 text-on-primary-container';
-    case 'LOAN_CREATED':
-    case 'LOAN_REOPENED':
-      return 'bg-secondary-container/70 text-on-secondary-container';
-    case 'BOOK_UPDATED':
-      return 'bg-sky-container/65 text-on-sky-container';
-    case 'BOOK_ARCHIVED':
-    case 'LOAN_DELETED':
-      return 'bg-tertiary-container/60 text-on-tertiary-container';
-    default:
-      return 'bg-surface-container text-on-surface-variant';
-  }
-};
-
-const getActivityIconMeta = (action: string) => {
-  switch (action) {
-    case 'BOOK_ADDED':
-      return {
-        Icon: BookMarked,
-        tileClass: 'bg-primary-container/55 text-primary',
-      };
-    case 'BOOK_RESTORED':
-      return {
-        Icon: RotateCcw,
-        tileClass: 'bg-primary-container/55 text-primary',
-      };
-    case 'LOAN_RETURNED':
-      return {
-        Icon: CalendarClock,
-        tileClass: 'bg-primary-container/55 text-primary',
-      };
-    case 'LOAN_CREATED':
-    case 'LOAN_REOPENED':
-      return {
-        Icon: CalendarClock,
-        tileClass: 'bg-secondary-container/60 text-on-secondary-container',
-      };
-    case 'BOOK_UPDATED':
-      return {
-        Icon: Pencil,
-        tileClass: 'bg-sky-container/60 text-sky',
-      };
-    case 'BOOK_ARCHIVED':
-    case 'LOAN_DELETED':
-      return {
-        Icon: Archive,
-        tileClass: 'bg-tertiary-container/55 text-tertiary',
-      };
-    default:
-      return {
-        Icon: Clock3,
-        tileClass: 'bg-surface-container text-on-surface-variant',
-      };
-  }
-};
-
-const ACTIVITY_ACTION_LABELS: Record<string, string> = {
-  BOOK_ADDED: 'Buku ditambahkan',
-  BOOK_UPDATED: 'Data buku diubah',
-  BOOK_ARCHIVED: 'Buku diarsipkan',
-  BOOK_RESTORED: 'Buku dipulihkan',
-  LOAN_CREATED: 'Pinjaman baru',
-  LOAN_RETURNED: 'Pinjaman kembali',
-  LOAN_REOPENED: 'Pinjaman dibuka lagi',
-  LOAN_DELETED: 'Catatan pinjaman dihapus',
-};
-
-const formatActivityAction = (action: string): string => {
-  const mapped = ACTIVITY_ACTION_LABELS[action];
-  if (mapped) return mapped;
-  return action
-    .toLowerCase()
-    .split('_')
-    .map((part, idx) => (idx === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part))
-    .join(' ');
-};
-
-const formatAuthorList = (authors?: { name: string }[]): string => {
-  const clean = (authors ?? [])
-    .map((a) => a.name.trim())
-    .filter((name) => {
-      const lower = name.toLowerCase();
-      return Boolean(name) && lower !== 'unknown author' && lower !== 'unknown';
-    });
-  return clean.length > 0 ? clean.join(', ') : 'Penulis belum dicatat';
-};
-
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   userRole,
   onNavigate,
@@ -167,63 +69,56 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
-  const previewDialogRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useSearchShortcut(searchInputRef, !selectedBook);
 
-  useDialogA11y({
-    open: Boolean(selectedBook),
-    onClose: () => setSelectedBook(null),
-    dialogRef: previewDialogRef,
-  });
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    setLoansError(null);
+    try {
+      // allSettled so a loan-loading failure is surfaced separately and
+      // never disguised as zero active loans.
+      const [booksRes, logsRes, loansRes] = await Promise.allSettled([
+        LibraryService.getAllBooks(),
+        userRole === 'Member' ? Promise.resolve([] as ActivityLog[]) : LibraryService.getLogs(),
+        LoanService.getLoans(),
+      ]);
+
+      if (booksRes.status === 'fulfilled') {
+        setBooks(booksRes.value);
+      } else {
+        throw booksRes.reason;
+      }
+
+      setLogs(logsRes.status === 'fulfilled' ? logsRes.value : []);
+      if (logsRes.status === 'rejected') {
+        console.error('Error loading activity logs:', logsRes.reason);
+      }
+
+      if (loansRes.status === 'fulfilled') {
+        setLoans(loansRes.value.loans);
+      } else {
+        const err = loansRes.reason;
+        console.error('Error loading loan data:', err);
+        setLoans([]);
+        setLoansError(err instanceof Error ? err.message : 'Gagal memuat data pinjaman.');
+      }
+
+      const settings = LibraryService.getSettings();
+      setLibraryName(settings.library_info?.name || 'Perpustakaan MeelieFont');
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+      setLoadError(error instanceof Error ? error.message : 'Gagal memuat data perpustakaan.');
+    } finally {
+      setLoading(false);
+    }
+  }, [userRole]);
 
   useEffect(() => {
-    const loadDashboard = async () => {
-      setLoading(true);
-      setLoadError(null);
-      setLoansError(null);
-      try {
-        // allSettled so a loan-loading failure is surfaced separately and
-        // never disguised as zero active loans.
-        const [booksRes, logsRes, loansRes] = await Promise.allSettled([
-          LibraryService.getAllBooks(),
-          userRole === 'Member' ? Promise.resolve([] as ActivityLog[]) : LibraryService.getLogs(),
-          LoanService.getLoans(),
-        ]);
-
-        if (booksRes.status === 'fulfilled') {
-          setBooks(booksRes.value);
-        } else {
-          throw booksRes.reason;
-        }
-
-        setLogs(logsRes.status === 'fulfilled' ? logsRes.value : []);
-        if (logsRes.status === 'rejected') {
-          console.error('Error loading activity logs:', logsRes.reason);
-        }
-
-        if (loansRes.status === 'fulfilled') {
-          setLoans(loansRes.value.loans);
-        } else {
-          const err = loansRes.reason;
-          console.error('Error loading loan data:', err);
-          setLoans([]);
-          setLoansError(err instanceof Error ? err.message : 'Gagal memuat data pinjaman.');
-        }
-
-        const settings = LibraryService.getSettings();
-        setLibraryName(settings.library_info?.name || 'Perpustakaan MeelieFont');
-      } catch (error) {
-        console.error('Error loading dashboard data:', error);
-        setLoadError(error instanceof Error ? error.message : 'Gagal memuat data perpustakaan.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
     void loadDashboard();
-  }, [userRole]);
+  }, [loadDashboard]);
 
   const bookTitleById = useMemo(
     () => new Map(books.map((book) => [book.id, book.title])),
@@ -290,7 +185,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           status: getLoanStatus(loan, todayStr),
           duration: getLoanDuration(loan, todayStr),
         }))
-        .filter((item) => item.status !== 'returned'),
+        .filter((item) => item.status !== 'returned')
+        .sort((a, b) => {
+          if (a.status === 'overdue' && b.status !== 'overdue') return -1;
+          if (b.status === 'overdue' && a.status !== 'overdue') return 1;
+          return a.loan.due_date.localeCompare(b.loan.due_date);
+        }),
     [loans, todayStr],
   );
   const overdueCount = useMemo(
@@ -329,10 +229,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <p className="mt-1 text-[13px] font-medium text-on-surface-variant">{loadError}</p>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => void loadDashboard()}
             className="mt-3 min-h-[48px] rounded-full bg-error px-6 text-xs font-bold text-on-primary hover:bg-error-hover"
           >
-            Muat ulang
+            Coba lagi
           </button>
         </div>
       )}
@@ -637,21 +537,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       <p className="book-author line-clamp-1">
                         {authorsLabel}
                       </p>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
-                          stock.isOutOfStock
-                            ? 'bg-surface-container-high text-on-surface-variant'
-                            : stock.borrowed > 0
-                            ? 'bg-secondary-container text-on-secondary-container'
-                            : 'bg-primary-container text-on-primary-container'
-                        }`}
-                      >
-                        {stock.isOutOfStock
-                          ? `Habis · 0/${stock.total}`
-                          : stock.borrowed > 0
-                          ? `Sisa ${stock.available}/${stock.total}`
-                          : `Tersedia ${stock.available}/${stock.total}`}
-                      </span>
+                      <StockBadge stock={stock} compact />
                     </div>
                   </button>
                 );
@@ -785,248 +671,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       </section>
 
-      {/* Tertiary Activity Feed as iOS Grouped Inset List */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2 text-on-surface">
-          <div className="flex items-center gap-2">
-            <Clock3 className="h-4 w-4 text-tertiary" strokeWidth={1.5} aria-hidden="true" />
-            <h2 className="text-[15px] sm:text-[18px] font-semibold tracking-[-0.01em] leading-[1.3]">
-              Aktivitas terbaru
-            </h2>
-          </div>
-          {logs.length > 0 && (
-            <span className="text-xs font-medium text-on-surface-variant tabular-nums">
-              {Math.min(logs.length, 4)} catatan terakhir
-            </span>
-          )}
-        </div>
+      <RecentActivitySection
+        logs={logs}
+        bookTitleById={bookTitleById}
+        loading={loading}
+      />
 
-        <div className="rounded-[20px] bg-surface-container-lowest border border-outline-variant/75 shadow-[0_1px_3px_rgba(74,56,38,0.04)] overflow-hidden">
-          {loading ? (
-            <div
-              role="status"
-              aria-label="Memuat aktivitas terbaru"
-              className="divide-y divide-outline-variant"
-            >
-              {[1, 2, 3].map((idx) => (
-                <div
-                  key={`activity-skeleton-${idx}`}
-                  className="flex items-start gap-3.5 px-4 py-3.5 sm:px-5"
-                >
-                  <Skeleton tone="strong" className="mt-0.5 h-9 w-9 rounded-[12px] shrink-0" />
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-3.5 w-4/5 rounded-full" />
-                    <Skeleton className="h-5 w-24 rounded-full" />
-                  </div>
-                  <div className="shrink-0 space-y-1.5 pt-0.5 flex flex-col items-end">
-                    <Skeleton className="h-3 w-12 rounded-full" />
-                    <Skeleton className="h-2.5 w-9 rounded-full" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : logs.length === 0 ? (
-            <div className="flex items-center gap-3.5 px-4 py-4 sm:px-5 text-[13px] sm:text-[14px] leading-[1.55] text-on-surface-subtle">
-              <EmptyNotesAccent />
-              <p>
-                Belum ada catatan aktivitas. Penambahan, perubahan, atau pengarsipan buku akan tercatat di sini.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-outline-variant">
-              {logs.slice(0, 4).map((log, index) => {
-                const { Icon: ActionIcon, tileClass } = getActivityIconMeta(log.action);
-                const timestamp = new Date(log.created_at);
-                const descriptionText = formatActivityDescription(
-                  log.description,
-                  bookTitleById,
-                );
-
-                return (
-                  <div
-                    key={log.id}
-                    style={{ '--stagger-index': index } as React.CSSProperties}
-                    className="stagger-row flex items-start gap-3.5 px-4 py-3.5 sm:px-5 hover:bg-surface-container-low/60 transition-colors"
-                  >
-                    <div
-                      aria-hidden="true"
-                      className={`mt-0.5 h-9 w-9 rounded-[12px] shrink-0 flex items-center justify-center ${tileClass}`}
-                    >
-                      <ActionIcon className="h-4 w-4" strokeWidth={1.75} />
-                    </div>
-
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-[13.5px] sm:text-[14px] font-medium leading-[1.45] text-on-surface">
-                        {descriptionText}
-                      </p>
-                      <div>
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getActivityBadgeStyle(log.action)}`}
-                        >
-                          {formatActivityAction(log.action)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 text-right pt-0.5 tabular-nums">
-                      <div className="text-xs font-medium text-on-surface-variant">
-                        {timestamp.toLocaleDateString('id-ID', {
-                          day: '2-digit',
-                          month: 'short',
-                        })}
-                      </div>
-                      <div className="text-[11px] text-on-surface-subtle">
-                        {timestamp.toLocaleTimeString('id-ID', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Interactive Quick Book Preview Sheet */}
-      {selectedBook && (() => {
-        const selectedStock = getBookStockInfo(selectedBook, activeLoanCountMap.get(selectedBook.id) ?? 0);
-        const selectedBookLoans = getActiveLoansForBook(loans, selectedBook.id);
-        const modal = (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={selectedBook.title}
-            onClick={() => setSelectedBook(null)}
-            className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4 modal-backdrop-enter"
-          >
-            <div
-              ref={previewDialogRef}
-              tabIndex={-1}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-[22px] bg-surface-container-lowest p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:rounded-[18px] sm:p-5 sm:pb-5 shadow-xl modal-sheet-enter focus:outline-none"
-            >
-              <div className="mb-4 flex items-center justify-between">
-                <span className="font-mono text-[13px] font-medium text-on-surface-variant tabular-nums">
-                  <span className="acronym">ISBN</span> {formatIsbn(selectedBook.isbn_13)}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Tutup ringkasan buku"
-                  onClick={() => setSelectedBook(null)}
-                  className="inline-flex h-10 w-10 touch-target items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="flex gap-4 modal-follow-through">
-                <div className="w-24 shrink-0">
-                  <BookCard
-                    coverUrl={selectedBook.cover_url}
-                    title={selectedBook.title}
-                    author={selectedBook.authors?.[0]?.name}
-                    seed={selectedBook.id}
-                    unavailable={selectedStock.isOutOfStock}
-                    size="sm"
-                  />
-                </div>
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <h3 className="book-title-lg text-on-surface text-balance">
-                    {selectedBook.title}
-                  </h3>
-                  {selectedBook.subtitle && (
-                    <p className="text-[13px] font-normal text-on-surface-subtle">{selectedBook.subtitle}</p>
-                  )}
-                  <p className="text-[15px] leading-[1.5] text-on-surface-body">
-                    {formatAuthorList(selectedBook.authors)}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[13px] font-normal text-on-surface-variant">
-                    <span>{selectedBook.publisher?.name || 'Penerbit tidak tercatat'}</span>
-                    {selectedBook.publication_year && <span className="tabular-nums">{selectedBook.publication_year}</span>}
-                    {selectedBook.page_count && <span className="tabular-nums">{selectedBook.page_count} hlm</span>}
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                        selectedStock.isOutOfStock
-                          ? 'bg-surface-container-high text-on-surface-variant'
-                          : selectedStock.borrowed > 0
-                          ? 'bg-secondary-container text-on-secondary-container'
-                          : 'bg-primary-container text-on-primary-container'
-                      }`}
-                    >
-                      {selectedStock.isOutOfStock
-                        ? `Habis · 0/${selectedStock.total}`
-                        : `Tersedia ${selectedStock.available}/${selectedStock.total}`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {selectedBookLoans.length > 0 && (
-                <div className="mt-3.5">
-                  <ActiveBookLoansStrip
-                    loans={selectedBookLoans}
-                    onOpenLoans={() => {
-                      setSelectedBook(null);
-                      onNavigate('loans');
-                    }}
-                  />
-                </div>
-              )}
-
-              {selectedBook.description && (
-                <p className="mt-4 line-clamp-4 text-[15px] leading-[1.5] text-on-surface-body">
-                  {selectedBook.description}
-                </p>
-              )}
-
-              <div className="mt-5 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedBook(null)}
-                  className="min-h-[48px] w-full sm:w-auto rounded-full bg-surface-container px-5 text-sm font-semibold text-on-surface hover:bg-surface-container-highest"
-                >
-                  Tutup
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedStock.isOutOfStock}
-                  onClick={() => {
-                    const target = selectedBook;
-                    setSelectedBook(null);
-                    if (onLendBook) {
-                      onLendBook(target);
-                    } else {
-                      onNavigate('loans');
-                    }
-                  }}
-                  className={`inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold ${
-                    selectedStock.isOutOfStock
-                      ? 'bg-surface-container-high text-on-surface-variant opacity-[0.38] cursor-not-allowed'
-                      : 'bg-primary-container text-on-primary-container hover:bg-primary-container-hover'
-                  }`}
-                >
-                  <CalendarClock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                  <span>{selectedStock.isOutOfStock ? 'Stok habis' : 'Pinjamkan'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedBook(null);
-                    onNavigate('books');
-                  }}
-                  className="btn-primary-tactile min-h-[48px] w-full sm:w-auto rounded-full px-6 text-sm font-semibold"
-                >
-                  Buka di Rak Buku
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
-      })()}
+      <QuickBookModal
+        book={selectedBook}
+        activeLoanCount={selectedBook ? (activeLoanCountMap.get(selectedBook.id) ?? 0) : 0}
+        activeLoans={selectedBook ? getActiveLoansForBook(loans, selectedBook.id) : []}
+        onClose={() => setSelectedBook(null)}
+        onLendBook={onLendBook}
+        onOpenBookshelf={() => onNavigate('books')}
+        onOpenLoans={() => onNavigate('loans')}
+      />
     </div>
   );
 };

@@ -14,6 +14,7 @@ Seluruh skrip di folder `scripts/` dipakai oleh `package.json`, GitHub Actions (
 | [`upload-supabase-release.mjs`](./upload-supabase-release.mjs) | Mengunggah artefak dan manifest rilis ke bucket publik Supabase Storage serta memverifikasi akses publiknya. | Android & Desktop (CI) | `android-release.yml`, `desktop-release.yml` |
 | [`check-desktop-manifest.mjs`](./check-desktop-manifest.mjs) | Uji asap lokal untuk memastikan `generate-desktop-manifest.mjs` membaca installer dan tanda tangan `.sig` dengan benar. | Desktop (Pengujian) | Pengujian manual / CLI |
 | [`check-services.ps1`](./check-services.ps1) | Diagnostik cepat dari Windows PowerShell untuk menguji koneksi `.env` ke Supabase Auth, Postgres REST, dan Edge Function. | Lokal (Windows PowerShell) | Pengujian manual |
+| [`verify-staging-rbac.mjs`](./verify-staging-rbac.mjs) | Verifikasi otomatis RLS, eskalasi peran, isolasi backup, storage `book-covers`, Edge Functions, dan refresh sesi pada proyek Supabase staging terpisah. | Staging Supabase | Pengujian pra-rilis manual |
 
 ## Contoh Penggunaan CLI
 

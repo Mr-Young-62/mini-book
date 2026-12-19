@@ -21,6 +21,10 @@ src-tauri/gen/
 deno.lock
 .vercel
 
+# Playwright artifacts
+playwright-report/
+test-results/
+
 # generated keypairs (never commit private keys)
 private.b64
 public.b64
